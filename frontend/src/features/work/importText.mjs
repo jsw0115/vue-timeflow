@@ -66,14 +66,14 @@ function head(text, year) {
 }
 
 /** 한 날짜 머리 아래의 줄들을 day에 담는다. */
-function readSection(day, rows, headNames, skipped) {
+function readSection(day, effort, rows, headNames, skipped) {
   let projectName = headNames.length === 1 ? headNames[0] : '', sub = '', subLine = 0, item = null, planned = false
   for (let at = 0; at < rows.length; at++) {
     const { line, text } = rows[at]
     let found
     if ((found = EFFORT_LINE.exec(text))) {
       const { values, rest } = effortList(found[1])
-      day.effort.meta.push(...values)
+      effort.meta.push(...values)
       if (rest) skipped.push({ line, text })
     } else if ((found = LEAVE_LINE.exec(text))) {
       if (found[1].trim()) day.leave = true
@@ -135,16 +135,19 @@ export function parseImport(source, { year, today }) {
     const backwards = !section.written && previous !== '' && date < previous
     previous = date
     if (WEEKLY.test(rows[0]?.text ?? '')) { weekly.push({ line, date, count: rows.length }); continue }
-    const day = days.get(date) ?? { date, line, items: [], effort: { head: [], meta: [] }, leave: false, duplicate: false, weekdayMismatch: false, backwards: false, future: date > today }
+    const day = days.get(date) ?? { date, line, items: [], effort: { head: [], meta: [] }, later: [], leave: false, duplicate: false, weekdayMismatch: false, backwards: false, future: date > today }
     if (days.has(date)) day.duplicate = true
     days.set(date, day)
     if (backwards) day.backwards = true
     if (section.weekday && section.weekday !== '일월화수목금토'[new Date(`${date}T00:00:00Z`).getUTCDay()]) day.weekdayMismatch = true
     const tail = effortList(section.tail)
-    day.effort.head.push(...tail.values)
+    const effort = { head: tail.values, meta: [] }
     if (tail.leave) day.leave = true
     if (tail.rest) skipped.push({ line, text: section.text })
-    readSection(day, rows, [...new Set(tail.values.map((value) => value.name))], skipped)
+    readSection(day, effort, rows, [...new Set(tail.values.map((value) => value.name))], skipped)
+    // 같은 날짜의 블록끼리는 공수를 더하지 않는다. 먼저 적은 블록의 값을 쓴다
+    if (day.effort.head.length || day.effort.meta.length) day.later.push(effort)
+    else day.effort = effort
   }
   if (days.size > MAX_DAYS) return { ...empty, error: TOO_MANY_DAYS }
   for (const day of days.values()) day.selected = day.items.length > 0 && !day.future && !day.backwards
@@ -238,7 +241,7 @@ function screen(items, includeSecrets, found) {
 
 /**
  * 해석한 하루를 저장할 일지 모양으로 만든다. projectOf(이름)은 맞춘 { id, title } 또는 null이다('프로젝트 없음'은 빈 글자).
- * dropped는 넣지 않은 공수(why: unmatched·uncounted·invalid), conflict는 두 곳의 값이 다름, mismatch는 '공수 불일치'다.
+ * dropped는 넣지 않은 공수(why: unmatched·uncounted·invalid·duplicate), conflict는 두 곳의 값이 다름, mismatch는 '공수 불일치'다.
  * 항목 ID는 부를 때마다 새로 만들므로 요청은 한 번 만들어 다시 보낼 때도 그대로 써야 한다.
  */
 export function buildDay(day, { projectOf, capacity, includeSecrets = false, newId = uuid }) {
@@ -269,6 +272,10 @@ export function buildDay(day, { projectOf, capacity, includeSecrets = false, new
     const why = !row.valid || row.hundredths > 100 ? 'invalid' : !row.projectId ? 'unmatched' : !counted.includes(row.projectId) ? 'uncounted' : ''
     if (why) dropped.push({ name: row.name, md: row.hundredths / 100, why })
     else shares.push({ projectId: row.projectId, md: row.hundredths / 100 })
+  }
+  const used = metaSum.size ? metaSum : headSum
+  for (const block of day.later) {
+    for (const [key, row] of sum(block.meta.length ? block.meta : block.head)) if (used.get(key)?.hundredths !== row.hundredths) dropped.push({ name: row.name, md: row.hundredths / 100, why: 'duplicate' })
   }
   const total = shares.reduce((all, share) => all + cents(share.md), 0)
   const mismatch = shares.length > 0 && ((capacity > 0 && total !== cents(capacity)) || counted.some((id) => !shares.some((share) => share.projectId === id)))
@@ -336,7 +343,7 @@ export function mergeDay(existing, incoming, { date, capacity }) {
   return {
     kind, choice: { same: 'keep', added: 'merge', different: null }[kind], diffs, merged, replaced, lost: lostBy(existing, replaced),
     over: { merge: over(date, merged), replace: over(date, replaced) },
-    needsSplit: capacity > 0 && merged.shares.length === 0 && countedProjects(merged.items).length > 1,
+    needsSplit: capacity > 0 && countedProjects(merged.items).length > 1 && countedProjects(merged.items).some((id) => !merged.shares.some((share) => share.projectId === id)),
   }
 }
 
