@@ -221,6 +221,7 @@ function social(provider) {
           <p style="text-align: center; margin-top: 20px">
             {{ tr('아직 계정이 없으신가요?') }} <router-link to="/auth/signup" style="color: var(--color-accent); font-weight: 600">{{ tr('회원가입') }}</router-link>
           </p>
+          <p style="text-align: center; margin-top: 8px"><router-link to="/" class="inline-link">{{ tr('로그인하지 않고 둘러보기') }}</router-link></p>
         </template>
       </div>
     </div>

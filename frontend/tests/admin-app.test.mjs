@@ -83,7 +83,7 @@ test('관리자 로그인 화면에는 회원가입과 비밀번호 찾기 링�
   await router.push('/auth/login')
   const html = await renderToString(createSSRApp(RootAdmin).use(router))
   assert.match(html, /id="login-email"/)
-  assert.doesNotMatch(html, /\/auth\/signup|\/auth\/reset-password|auth-social|회원가입/)
+  assert.doesNotMatch(html, /\/auth\/signup|\/auth\/reset-password|auth-social|회원가입|둘러보기/)
   // 끝난 로그인의 안내도 사용자 앱의 것(이 브라우저의 기록)이 아니다
   assert.match(html, /로그인이 끝났어요\. 다시 로그인해 주세요\./)
   assert.doesNotMatch(html, /이 브라우저에 있는 것/)
