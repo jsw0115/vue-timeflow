@@ -8,6 +8,7 @@ import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.security.CurrentUser;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -58,7 +59,8 @@ public class FocusRoomController {
     private FocusRoomService open(String purpose, int perMinute) {
         var focus = service.getIfAvailable();
         if (focus == null) throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "이 서버에서는 같이 하기를 쓸 수 없어요.");
-        limits.getObject().limit(CurrentUser.id(), purpose, perMinute, 60);
+        try { limits.getObject().limit(CurrentUser.id(), purpose, perMinute, 60); }
+        catch (DataAccessException unavailable) { throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "같이 하기를 잠시 쓸 수 없어요."); }
         return focus;
     }
 }

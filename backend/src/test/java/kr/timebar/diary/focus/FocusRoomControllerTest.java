@@ -32,6 +32,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.RedisSystemException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -180,6 +181,16 @@ class FocusRoomControllerTest {
         verify(limits, atLeastOnce()).limit(me.getId(), "focus-read", 60, 60);
         verify(limits, atLeastOnce()).limit(me.getId(), "focus-put", 30, 60);
         verify(limits, atLeastOnce()).limit(me.getId(), "focus-delete", 30, 60);
+    }
+
+    /** 한도를 세는 단계에서 Redis가 오류를 내도 503이다. */
+    @Test void aRedisErrorWhileCountingTheLimitIs503() throws Exception {
+        var me = user();
+        f.member(ROOM, me.getId());
+        doThrow(new RedisSystemException("LOADING", null)).when(limits).limit(eq(me.getId()), anyString(), anyInt(), anyInt());
+        var response = call(me, "GET", PATH, null);
+        assertEquals(503, response.statusCode(), response.body());
+        assertTrue(response.body().contains("같이 하기를 잠시 쓸 수 없어요."));
     }
 
     private static final Class<?>[] SERVER = {FocusRoomController.class, FocusRoomService.class, RedisFocusStore.class,
