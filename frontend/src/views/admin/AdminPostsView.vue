@@ -44,7 +44,17 @@ async function load({ quiet = false } = {}) {
 }
 onMounted(load)
 watch(tab, () => { page.value = 0; actionError.value = ''; load() })
-const turn = (step) => { page.value += step; actionError.value = ''; load() }
+async function turn(step) {
+  if (busy.value) return
+  const kind = tab.value
+  actionError.value = ''
+  busy.value = 'page'
+  page.value += step
+  await load({ quiet: true })
+  busy.value = ''
+  await nextTick()
+  if (tab.value === kind) (document.querySelector(`[data-row="${data.value.items[0]?.id}"] button`) || heading.value)?.focus()
+}
 const refresh = () => { actionError.value = ''; load() }
 
 const OWN_REPORT = '내 글의 신고는 직접 처리할 수 없어요.'

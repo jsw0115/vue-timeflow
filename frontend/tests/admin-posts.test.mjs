@@ -205,6 +205,25 @@ test('20건이 넘으면 쪽을 넘기고, 마지막 쪽의 마지막 글을 지
   assert.equal(calls.at(-1), 'GET community?page=0')
 })
 
+test('쪽을 읽는 동안 목록을 그대로 두고 단추를 막으며, 읽고 나면 첫 줄의 단추로 포커스를 옮긴다', async () => {
+  let release
+  intercept = (call) => (call === 'GET community?page=0' ? reply(200, page([post()], 21)) : call === 'GET community?page=1' ? new Promise((done) => { release = () => done(reply(200, page([post({ id: 'p21', body: '스물한 번째' })], 21, 1))) }) : null)
+  const screen = await open()
+  const first = () => screen.find('li')[0].kids.flatMap(function all(el) { return [el, ...el.kids.flatMap(all)] }).find((el) => el.tag === 'button')
+  globalThis.document.querySelector = (selector) => (selector === '[data-row="p21"] button' ? first() : null)
+  await screen.press('다음 쪽')
+  assert.match(screen.text(), /첫 글 본문/)
+  assert.deepEqual(['지우기', '이전 쪽', '다음 쪽'].map((label) => screen.button(label).disabled), [true, true, true])
+  release()
+  await flush()
+  assert.match(screen.text(), /스물한 번째/)
+  assert.equal(globalThis.document.activeElement, first())
+  // 숨긴 글만 있어 단추가 없으면 목록 제목으로 옮긴다
+  intercept = () => reply(200, page([question({ status: 'HIDDEN' })], 21))
+  await screen.press('이전 쪽')
+  assert.equal(globalThis.document.activeElement?.tag, 'h2')
+})
+
 test('목록 줄의 클래스 이름은 전역 게시글 스타일과 겹치지 않는다', () => {
   const styles = ['styles.css', 'typography.css'].map(read).join('\n')
   const classes = [...read(VIEW).split('<style scoped>')[1].matchAll(/\.((?:admin-)?post-[a-z-]+)/g)].map((match) => match[1])
