@@ -563,3 +563,19 @@ for (const [at, name, failure] of [[-1, '모든 기기에서', ENDED], [0, '이 
   canvas.boardSaving.value.state.status = 'idle'
   view.app.unmount()
 }))
+
+test('"지우고 로그아웃"에서 지우지 못하면 로그아웃하지 않고, 창 안에서 이유와 다시 할 방법을 알린다', async () => {
+  const KEEPS = '보내지 않은 기록을 지우지 못해 로그아웃하지 않았어요. 잠시 뒤 다시 눌러 주세요.'
+  const real = outbox.clear
+  outbox.clear = async () => { throw new Error('저장소를 열 수 없음') }
+  const emitted = []
+  try {
+    const { vm } = await mount('components/OutboxLogoutDialog.vue', { onLogout: (...given) => emitted.push(given) })
+    await vm.clearThenLogout()
+    assert.deepEqual([emitted, vm.notice, vm.busy], [[], KEEPS, ''])
+    outbox.clear = real
+    await vm.clearThenLogout()
+    assert.deepEqual([emitted.length, vm.notice], [1, ''])
+  } finally { outbox.clear = real }
+  assert.ok(EN[KEEPS])
+})
