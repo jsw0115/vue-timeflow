@@ -121,8 +121,11 @@ test('사유가 있어야 보내고, 기간 정지는 고른 날수를 함께 �
 test('적용 중인 제재를 보이고 더 센 것과 경고만 고르며, 바꿀 때 그것을 가리킨다', async () => {
   rows = [suspended({ endsAt: at(20), startsAt: at(-10), reason: '도배' })]
   const dialog = await open('AdminSanctionDialog.vue', { target: { userId: 'u1', name: '민' } })
-  assert.match(dialog.text(), /지금 제재: 30일 정지.*이유: 도배.*바꾸면 지금 제재는 끝나요/)
+  assert.match(dialog.text(), /지금 제재: 30일 정지.*이유: 도배/)
+  // 경고는 지금 제재를 끝내지 않는다
+  assert.doesNotMatch(dialog.text(), /바꾸면 지금 제재는 끝나요/)
   await dialog.pick('SUSPEND')
+  assert.match(dialog.text(), /바꾸면 지금 제재는 끝나요/)
   assert.ok(dialog.button('30일') && !dialog.button('7일') && !dialog.button('1일'))
   await dialog.type('textarea', '계속 도배')
   await dialog.pick('WARN')
@@ -228,10 +231,22 @@ test('신고와 새 글의 줄에서 작성자를 바로 제재하고, 작성자
   const reports = await open('AdminModerationView.vue')
   assert.ok(reports.button('제재'), '제재 탭')
   assert.equal(reports.find('button').filter((el) => el.text === '작성자 제재').length, 1)
+  assert.equal(reports.button('작성자 제재')['aria-label'], '민님, 작성자 제재')
   await reports.press('작성자 제재')
   assert.deepEqual({ ...dialogs.at(-1).target }, { userId: 'u1', name: '민' })
   dialogs.at(-1).done(); await flush()
   assert.match(reports.text(), /제재했어요\. 대상에게 알림이 가요\./)
+
+  // 글이 아닌 신고에는 작성자가 없다
+  intercept = (call) => call.path.startsWith('/api/admin/moderation') && list([{ id: 'r3', ownerId: 'o1', version: 1, targetUserId: 'u1', reason: '사칭', createdAt: at(-1) }])
+  const person = await open('AdminModerationView.vue')
+  assert.equal(person.button('작성자 제재'), undefined)
+  assert.equal(person.button('제재하기')['aria-label'], '민님 제재하기')
+  assert.ok(person.text().includes('처리 대기 1건'))
+  await person.press('처리함')
+  intercept = (call) => call.path.startsWith('/api/admin/moderation') && reply(200, { items: [], page: 0, size: 20, total: call.path.includes('pending') ? 3 : 0 })
+  await person.press('새로 불러오기')
+  assert.ok(person.text().includes('처리 대기 3건'), '처리함에서 새로 불러와도 대기 수를 다시 센다')
 
   const post = { version: 1, title: '', body: '본문', createdAt: at(-1), pendingReports: 0, hiddenAt: null }
   intercept = (call) => call.path.startsWith('/api/admin/posts/mentor') ? list([{ ...post, id: 'm1', kind: 'QUESTION', anonymous: true, status: 'VISIBLE' }])
@@ -256,7 +271,7 @@ test('제재 창은 공용 창을 쓰고, 문구와 감사 이름에 영어가 �
   const files = ['views/admin/AdminSanctions.vue', 'views/admin/AdminSanctionDialog.vue'].map(read)
   for (const source of files) assert.match(source, /<TbModal [^>]*@close="close/)
   const words = files.flatMap((source) => [...source.matchAll(/tr\('([^']+)'/g)].map((found) => found[1]))
-  assert.deepEqual(words.filter((word) => !(word in EN)), [])
+  assert.deepEqual([...words, '운영 기준에 따라 경고를 받았어요. 이유: {reason}', '커뮤니티 이용 제한이 해제됐어요.'].filter((word) => !(word in EN)), [])
   assert.deepEqual(describeAudit({ action: 'SANCTION_CREATE', detail: { kind: 'BAN', replaceId: 's1' } }), { category: '신고', label: '커뮤니티 제재', detail: '종류: 영구 정지, 바꾼 제재: s1', at: '' })
   assert.equal(describeAudit({ action: 'SANCTION_LIFT', detail: { kind: 'SUSPEND' } }).detail, '종류: 기간 정지')
 })

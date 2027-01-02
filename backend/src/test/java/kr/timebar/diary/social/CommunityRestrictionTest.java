@@ -27,6 +27,7 @@ class CommunityRestrictionTest {
     @Autowired FeatureStore store;
     @Autowired JdbcTemplate jdbc;
     @Autowired UserRepository users;
+    @Autowired kr.timebar.diary.operations.SanctionGate gate;
     String member, friend, community, post;
     LocalDate today;
 
@@ -67,6 +68,14 @@ class CommunityRestrictionTest {
 
         jdbc.update("UPDATE community_sanction SET lifted_at = CURRENT_TIMESTAMP WHERE user_id = ?", member);
         writes.forEach((name, write) -> assertDoesNotThrow(write::run, name));
+    }
+
+    @Test void theChatIdentityReadsTheSameRestriction() {
+        var chat = new kr.timebar.diary.chat.infrastructure.CoreChatIdentity(users, social, gate);
+        assertDoesNotThrow(() -> chat.requireCommunityWritable(member));
+        restrict(member);
+        assertEquals(ErrorCode.COMMUNITY_RESTRICTED, assertThrows(ApiException.class, () -> chat.requireCommunityWritable(member)).errorCode());
+        assertDoesNotThrow(() -> chat.requireCommunityWritable(friend));
     }
 
     @Test void anEndedSuspensionStopsNothing() {

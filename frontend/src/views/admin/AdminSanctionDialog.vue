@@ -120,7 +120,7 @@ async function submit() {
         <strong>{{ tr('지금 제재: {name}', { name: sanctionName(current, tr) }) }}</strong>
         <span v-if="current.endsAt">{{ tr('{date}에 끝나요', { date: formatDate(current.endsAt, bodyLocale, { dateStyle: 'medium', timeStyle: 'short' }) }) }}</span>
         <span>{{ tr('이유: {reason}', { reason: current.reason }) }}</span>
-        <span>{{ tr(current.kind === 'BAN' ? '영구 정지 중에는 경고만 할 수 있어요' : '바꾸면 지금 제재는 끝나요') }}</span>
+        <span v-if="current.kind === 'BAN' || kind !== 'WARN'">{{ tr(current.kind === 'BAN' ? '영구 정지 중에는 경고만 할 수 있어요' : '바꾸면 지금 제재는 끝나요') }}</span>
       </p>
       <fieldset class="sanction-kinds" :disabled="state !== 'ready'">
         <legend>{{ tr('제재 종류') }}</legend>

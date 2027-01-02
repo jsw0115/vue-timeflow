@@ -161,6 +161,17 @@ test('다른 계정으로 바뀌면 앞 계정의 제한을 바로 버린다', a
   assert.doesNotMatch(screen.text(), /제한됐어요/)
 })
 
+test('겹쳐 읽으면 나중에 물은 답만 쓴다', async () => {
+  const waiting = []
+  answer = () => new Promise((done) => waiting.push(done))
+  await open('views/community/CommunityFeedView.vue', '/community')
+  const screen = await open('views/community/CommunityFeedView.vue', '/community')
+  assert.equal(waiting.length, 2)
+  waiting[1](reply(200, null)); await flush()
+  waiting[0](reply(200, SUSPENDED)); await flush()
+  isOpen(screen, '+ 커뮤니티 만들기')
+})
+
 test('목록과 홈: 만들기와 승인이 필요한 신청을 막고, 바로 가입·초대 수락·나가기는 켜 둔다', async () => {
   const row = (id, more) => ({ id, title: id, membership: 'NONE', joinPolicy: 'open', visibility: 'public', members: 1, capacity: 50, ...more })
   communities = [row('a', { joinPolicy: 'approval' }), row('b'), row('c', { joinPolicy: 'approval', membership: 'INVITED' }), row('d', { membership: 'ACTIVE', role: 'member' })]
@@ -216,6 +227,8 @@ test('가입 신청: 승인이 필요하면 막고, 바로 들어가는 가입�
   const direct = await open('views/community/JoinRequestView.vue', '/community/join?id=c1')
   isOpen(direct, '가입하기')
   assert.equal(direct.find('textarea').length, 0)
+  // 보관했던 글이 되살아나 있어도 보내지 않는다
+  direct.app._instance.setupState.message = '되살아난 인사말'
   await direct.submit()
   const joined = calls.find((call) => call.method === 'POST')
   assert.deepEqual([joined.path, joined.body?.message ?? ''], ['/api/communities/c1/join', ''])

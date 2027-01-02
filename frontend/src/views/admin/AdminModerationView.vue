@@ -56,7 +56,10 @@ async function loadNames() {
 async function refresh() {
   listMessage.value = notice.value = ''
   await load()
-  if (status.value === 'ready') await loadNames()
+  if (status.value !== 'ready') return
+  // 처리함을 보는 동안 들어온 신고도 센다
+  if (filter.value === 'done') await client.list('pending').then(({ total }) => { pendingCount.value = total }, () => {})
+  await loadNames()
 }
 onMounted(refresh)
 watch(filter, () => { listMessage.value = notice.value = ''; status.value = 'loading'; load(0) })
@@ -160,7 +163,7 @@ function sanctioned() {
             <button type="button" class="review" :disabled="Boolean(busy)" :aria-label="tr('문제없음으로 처리: {reason}', { reason: report.reason })" @click="decide(report, 'IGNORE')">{{ tr('문제없음') }}</button>
           </template>
           <span v-else class="tag">{{ tr(decisionLabel(report)) }}</span>
-          <button v-if="reportedUser(report)" type="button" class="review" :disabled="Boolean(busy)" :aria-label="tr('{name}님 제재', { name: who(reportedUser(report)) })" @click="sanctioning = { userId: reportedUser(report), name: who(reportedUser(report)) }">{{ tr('작성자 제재') }}</button>
+          <button v-if="reportedUser(report)" type="button" class="review" :disabled="Boolean(busy)" :aria-label="tr(isPostReport(report) ? '{name}님, 작성자 제재' : '{name}님 제재하기', { name: who(reportedUser(report)) })" @click="sanctioning = { userId: reportedUser(report), name: who(reportedUser(report)) }">{{ isPostReport(report) ? tr('작성자 제재') : tr('제재하기') }}</button>
         </span>
       </div>
       <p v-if="!data.items.length" class="empty-state" role="status">{{ filter === 'pending' ? tr('처리할 신고가 없어요. 회원이 글, 댓글, 채팅 메시지, 이용자를 신고하면 여기에 보여요.') : tr('아직 처리한 신고가 없어요. 처리 대기에서 신고를 처리해 보세요.') }}</p>
