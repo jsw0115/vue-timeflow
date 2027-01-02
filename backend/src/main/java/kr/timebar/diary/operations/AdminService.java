@@ -146,7 +146,10 @@ public class AdminService {
         if (revivesAdmin || status == UserStatus.DELETED) confirmPassword(locked.get(CurrentUser.id()), body, "상태 변경");
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
         // 일반 계정의 등록은 되살릴 때를 위해 남긴다. 30일 뒤 AccountPurge가 지운다
-        if (status == UserStatus.DELETED && account.getRole() == UserRole.ADMIN) twoFactor.deleteAll(id);
+        if (status == UserStatus.DELETED && account.getRole() == UserRole.ADMIN) {
+            if (twoFactor.registered(id)) recovery.twoFactorReset(id); // 임시 비밀번호는 이때부터 72시간 뒤에 발급한다(DEC-347)
+            twoFactor.deleteAll(id);
+        }
         if (closes) mentors.revokeAll(id, CurrentUser.id(), Instant.now()); // 다시 ACTIVE로 바꿔도 선배 자격은 돌아오지 않는다
         if (deleted) {
             var removed = roles.effective(account).stream().map(Enum::name).sorted().toList();

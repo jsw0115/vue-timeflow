@@ -375,6 +375,36 @@ class AdminRecoveryHttpTest {
         ok(200, issue(boss, target.id()));
     }
 
+    private Reply update(Member admin, String id, String status) throws Exception { return call(HttpMethod.PUT, "/api/admin/users/" + id, admin.access(), Map.of("status", status, "currentPassword", PASSWORD)); }
+
+    /** 처음부터 관리자였든 이번에 역할을 받았든 같다. */
+    @Test void deletingAnAdministratorWithTwoFactorStartsTheSeventyTwoHours() throws Exception {
+        var boss = boss(); var admin = administrator("ADMIN_OPS"); var promoted = member();
+        enroll(promoted.id());
+        ok(200, call(HttpMethod.PUT, "/api/admin/users/" + promoted.id() + "/roles", boss.access(), Map.of("roles", List.of("ADMIN_OPS"), "currentPassword", PASSWORD)));
+        for (var target : List.of(admin, promoted)) {
+            ok(200, update(boss, target.id(), "DELETED"));
+            ok(200, update(boss, target.id(), "ACTIVE"));
+            assertFalse(twoFactor.registered(target.id()));
+
+            assertFalse(ok(200, check(boss, target.id())).data().path("blockedUntil").isNull());
+            refused(409, null, issue(boss, target.id()));
+            assertFalse(left(target));
+
+            jdbc.update("UPDATE account_recovery SET two_factor_reset_utc=? WHERE user_id=?", LocalDateTime.now(ZoneOffset.UTC).minusHours(73), target.id());
+            ok(200, issue(boss, target.id()));
+        }
+    }
+
+    @Test void deletingAnAdministratorWithoutTwoFactorStartsNothing() throws Exception {
+        var boss = boss(); var target = member();
+        jdbc.update("UPDATE users SET role='ADMIN' WHERE id=?", target.id());
+        jdbc.update("INSERT INTO user_role (user_id, role, granted_at) VALUES (?, 'ADMIN_OPS', CURRENT_TIMESTAMP)", target.id());
+        ok(200, update(boss, target.id(), "DELETED"));
+        ok(200, update(boss, target.id(), "ACTIVE"));
+        ok(200, issue(boss, target.id()));
+    }
+
     // 4. 겹친 요청
 
     @Test void aRequestWaitingForTheAccountSeesWhatChangedMeanwhile() throws Exception {
