@@ -24,6 +24,7 @@ const props = defineProps({
   saved: { type: Object, default: null },
   // 타이머 확보: 진행 중이면 그 기록, 없으면 지금 고른 타이머를 시작한 기록, 실패하면 null을 돌려준다
   ensureTimer: { type: Function, required: true },
+  // 비어 있지 않으면 참여를 막는다(타이머 입력 오류, 기록을 읽는 중)
   inputError: { type: String, default: '' },
 })
 
@@ -243,6 +244,9 @@ function closeReport(done) {
   if (done) notice.value = tr('신고했어요. 운영자가 확인하면 알림으로 결과를 알려 드려요.')
   void rescue()
 }
+
+// /focus/together로 들어온 화면이 부른다(설계 6 키보드·포커스)
+defineExpose({ focusTitle: () => { title.value?.focus({ preventScroll: true }); title.value?.scrollIntoView?.({ block: 'start' }) } })
 
 /** 주기 읽기와 문서가 다시 보일 때. 숨어 있으면 읽지 않는다. */
 function catchUp() {

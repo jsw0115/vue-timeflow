@@ -2,8 +2,10 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { compile, h, nextTick, onScopeDispose } from 'vue'
-import { startSsr, stopSsr, load, drawn } from './helpers/ssr.mjs'
+import { compile, effectScope, h, nextTick, onScopeDispose } from 'vue'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import { fakeServer } from './helpers/recording-server.mjs'
+import { startSsr, stopSsr, load, drawn, render } from './helpers/ssr.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
 const CARD = 'components/focus/FocusTogether.vue'
@@ -23,6 +25,9 @@ before(async () => {
   session = (await load('features/auth/session.js')).session
   chatStore = await load('features/chat/model/chatStore.js')
   confirmState = (await load('design-system/components/tbConfirm.js')).confirmState
+  // 기록 상태는 앱에 한 벌이다. SSR 안에서 처음 만들면 계정 감시가 걸리지 않아 먼저 만들어 둔다
+  const scope = effectScope(), { useRecording } = await load('features/recording/useRecording.js')
+  scope.run(() => useRecording()); scope.stop()
   const RouterLink = (_, { slots }) => slots.default?.({ href: '#', navigate: () => {} })
   const base = { AppIcon: blank, RouterLink, TbModal, ReportModal }
   for (const name of ['TbButton', 'TbField', 'TbBadge', 'TbStateView']) base[name] = await whole(`design-system/components/${name}.vue`, { ...base })
@@ -109,7 +114,7 @@ async function card(t, { hold = [], joined = null, people = { r1: [person('민�
     server, started, root: app.root, text: app.text,
     // 초점. 가짜 요소는 서로를 가리키므로 참·거짓으로 견준다
     on: (el) => globalThis.document.activeElement === el, away: () => globalThis.document.activeElement === globalThis.document.body,
-    title: () => app.find('h3')[0],
+    title: () => app.find('h3')[0], exposed: () => app.app._instance.exposed,
     set: async (name, value) => { app.app._instance.props[name] = value; await flush() },
     buttons: () => app.find('button'),
     button: (label) => app.find('button').find((b) => words(b).trim() === label || b['aria-label'] === label),
@@ -526,4 +531,72 @@ test('차단이 성공해 줄이 사라지면 카드 제목에 초점을 둔다'
 
 test('서버 문구와 카드 문구는 영어 사전에 있다', () => {
   for (const ko of ['이 서버에서는 같이 하기를 쓸 수 없어요.', '같이 하기를 잠시 쓸 수 없어요.', '진행 중인 타이머가 없어요.', '참여 중이 아니에요.', '참여가 끝났어요', '이 방의 구성원이 아니에요']) assert.ok(EN[ko], ko)
+})
+
+const VIEW = 'views/focus/FocusView.vue'
+
+test('카드는 focusTitle로 제목에 초점을 둘 수 있다', async (t) => {
+  const c = await card(t)
+  c.title().scrollIntoView = () => { c.scrolled = true }
+  c.exposed().focusTitle()
+  assert.ok(c.on(c.title()) && c.scrolled)
+})
+
+test('집중 화면: 카드는 오른쪽 열 맨 위에 있고 로그인했을 때만 그린다', async (t) => {
+  t.after(() => { session.userId = '' })
+  session.userId = ''
+  assert.doesNotMatch(await render(VIEW, {}, '/focus'), /focus-together-title/)
+  session.userId = 'me'
+  const html = await render(VIEW, {}, '/focus')
+  const at = ['focus-together-title', '오늘 집중 기록', '화면 공유·녹화'].map((each) => html.indexOf(each))
+  assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], String(at))
+})
+
+/** 집중 화면을 가짜 기록 서버와 함께 그린다. 카드는 받은 값과 초점 요청만 남기는 대역이다. */
+async function focusView(t, { url = '/focus', userId = 'me', hold = false } = {}) {
+  const real = { fetch: globalThis.fetch, document: globalThis.document }
+  const body = {}
+  globalThis.document = { body, activeElement: body, addEventListener() {}, removeEventListener() {} }
+  const server = fakeServer(session)
+  let release = () => {}
+  if (hold) server.gate.me = new Promise((resolve) => { release = resolve })
+  const seen = { focused: 0, card: null }
+  const FocusTogether = { props: ['active', 'saved', 'ensureTimer', 'inputError'], setup(props, { expose }) { seen.card = props; expose({ focusTitle: () => { seen.focused += 1 } }); return () => h('together') } }
+  Object.assign(session, { accessToken: 'token', refreshToken: 'refresh', userId })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', component: { render: () => null } }] })
+  await router.push(url)
+  await router.isReady()
+  const app = await drawn(VIEW, {}, { FocusTogether, ShareSignIn: blank, ShareConsentModal: blank, RouterLink: blank }, [router])
+  await flush()
+  t.after(async () => { release(); app.app.unmount(); session.userId = ''; await flush(); Object.assign(globalThis, real) })
+  return { app, server, seen, go: async (path) => { await router.push(path); await flush() }, release: async () => { release(); await flush() } }
+}
+
+test('/focus/together는 처음 열 때와 경로가 바뀔 때 카드 제목으로 간다', async (t) => {
+  const v = await focusView(t, { url: '/focus/together' })
+  assert.equal(v.seen.focused, 1)
+  await v.go('/focus')
+  assert.equal(v.seen.focused, 1)
+  await v.go('/focus/together')
+  assert.equal(v.seen.focused, 2)
+})
+
+test('/focus/together는 로그인 복원이 늦어 카드가 나중에 생겨도 제목으로 간다', async (t) => {
+  const v = await focusView(t, { url: '/focus/together', userId: '' })
+  assert.equal(v.seen.focused, 0)
+  session.userId = 'me'
+  await flush()
+  assert.equal(v.seen.focused, 1)
+})
+
+test('타이머를 읽는 동안에는 참여를 막고, 타이머 확보는 진행 중 기록이 없을 때만 새로 시작한다', async (t) => {
+  const v = await focusView(t, { hold: true })
+  assert.ok(v.seen.card.inputError)
+  await v.release()
+  assert.equal(v.seen.card.inputError, '')
+  const first = await v.seen.card.ensureTimer()
+  await flush()
+  assert.equal(first.state, 'RUNNING')
+  assert.equal((await v.seen.card.ensureTimer()).id, first.id)
+  assert.equal(v.server.starts, 1)
 })
