@@ -83,6 +83,21 @@ class SupportTicketFlowTest {
                 .andExpect(jsonPath("$.data.items[0].reply").value("고쳤어요")).andExpect(jsonPath("$.data.items[0].status").value("ANSWERED"));
     }
 
+    @Test void myTicketsHoldOnlyTheListedFields() throws Exception {
+        var allowed = new java.util.HashSet<>(SettingsService.MY_TICKET);
+        allowed.add("screenshotCount");
+        authenticate(member, "USER");
+        var created = mapper.readTree(mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"질문\",\"body\":\"내용\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("data");
+        org.junit.jupiter.api.Assertions.assertTrue(allowed.containsAll(created.propertyNames()), created.toString());
+        authenticate(operator, "ADMIN");
+        mvc.perform(put("/api/admin/tickets/" + created.path("id").asString()).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("userId", member, "version", 1, "reply", "답변", "status", "ANSWERED")))).andExpect(status().isOk());
+        authenticate(member, "USER");
+        var mine = mapper.readTree(mvc.perform(get("/api/support/tickets")).andReturn().getResponse().getContentAsString()).path("data").path("items").get(0);
+        org.junit.jupiter.api.Assertions.assertTrue(allowed.containsAll(mine.propertyNames()), mine.toString());
+        for (String field : List.of("id", "version", "title", "body", "status", "reply", "answeredAt", "createdAt", "screenshotCount")) org.junit.jupiter.api.Assertions.assertTrue(mine.has(field), field);
+    }
+
     @Test void memberCannotSetStatusOrReplyThemselves() throws Exception {
         authenticate(member, "USER");
         mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"x\",\"body\":\"y\",\"status\":\"ANSWERED\"}")).andExpect(status().isBadRequest());

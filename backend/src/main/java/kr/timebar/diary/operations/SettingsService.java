@@ -32,7 +32,8 @@ public class SettingsService {
     private static final Set<String> PROFILE_FIELDS = Set.of("nickname", "timeZone", "dayStartHour");
     /** 내려받기에 넣는 칸(관리자 운영 설계 6-7). 신고한 상대, 신고한 글과 메시지, 처리한 사람은 넣지 않는다. */
     private static final Set<String> MY_REPORT = Set.of("id", "reason", "createdAt", "communityId", "postId", "commentId", "roomId", "messageId", "decision");
-    private static final Set<String> MY_TICKET = Set.of("id", "version", "title", "body", "category", "screen", "appVersion", "platform", "viewport", "userAgent", "status", "stage", "reply", "answeredAt", "createdAt", "updatedAt");
+    /** 내 문의에 담는 칸. 내려받기와 내 문의 API가 함께 쓴다. */
+    static final Set<String> MY_TICKET = Set.of("id", "version", "title", "body", "category", "screen", "appVersion", "platform", "viewport", "userAgent", "status", "stage", "reply", "answeredAt", "createdAt", "updatedAt");
     private static final Set<String> MY_POST = Set.of("id", "communityId", "postId", "title", "body", "createdAt");
     private final FeatureStore store;
     private final UserRepository users;
