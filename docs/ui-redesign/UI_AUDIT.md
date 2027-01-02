@@ -111,7 +111,7 @@
 | ID | 대상 | 근거 |
 | --- | --- | --- |
 | D1 | 기획 미리보기 전용 `components/patterns/Pattern*.vue` 12개, `ScreenDetail`, `ScreenDirectory`, `data/screens.js` | `/screens/:id`, `/sitemap`에서만 사용 |
-| D2 | 고아 뷰 3개(`ChatListView`, `ChatInbox`, `SettingsMenu`) | 전체 grep |
+| D2 | 고아 뷰 3개(`ChatListView`, `ChatInbox`, `SettingsMenu`(2027-01-02 삭제)) | 전체 grep |
 | D3 | 알림 패널이 `Modal` 안에 들어가 제목 "알림"과 닫기 `×`가 두 번 나온다. 채팅 분기는 호출부가 없다 | `components/SidePanel.vue:32-47`, `App.vue:238` |
 | D4 | 사용처 없는 CSS(`.side-panel`, `.confirm-card`, `.subrow`, `.switch` 등) | `styles.css` |
 | D5 | 사용자에게 내부 기획 코드가 보인다("보충 반영 · SET-009" 등) | `SettingsWidgetsView.vue:18`, `SettingsNotificationsView.vue:140`, `DiaryEntryView.vue:204` |
