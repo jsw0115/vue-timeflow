@@ -1,0 +1,181 @@
+// 업무일지 가져오기의 디코드·해석·공수·비밀번호 줄 처리와 비교·합치기·요청 만들기를 검증한다.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { buildDay, capacities, decodeText, parseImport } from '../src/features/work/importText.mjs'
+
+const opts = { year: 2027, today: '2027-05-01' }
+const parse = (text, extra) => parseImport(text, { ...opts, ...extra })
+const EXAMPLE = `2027-03-17 (수) A프로젝트 0.75
+- 검색 화면 손보기
+   . 빈 결과 안내 추가
+[ 업무보고 2027.04.08 ]
+공수 : A프로젝트 0.25, B프로젝트 0.75
+[A프로젝트]
+(설정)
+ - 알림 항목 추가
+   . 기본값 저장
+[B프로젝트]
+ - 점검 스크립트 작성 진행 중
+<차주 작업 예정>
+ - 접근 기록 화면`
+let ids = 0
+const newId = () => 'i' + ++ids
+const projectOf = (name) => name ? { id: 'p-' + name[0], title: name } : null
+const build = (day, extra) => buildDay(day, { projectOf, capacity: 1, newId, ...extra })
+const first = (text, extra) => build(parse(text).days[0], extra)
+const titles = (day) => day.items.map((item) => item.title)
+
+test('6절 예시를 두 날로 읽고 차주 구간은 넣지 않는다', () => {
+  const { days, skipped } = parse(EXAMPLE)
+  assert.deepEqual(days.map((day) => day.date), ['2027-03-17', '2027-04-08'])
+  assert.deepEqual(skipped.map((row) => row.line), [12, 13])
+  const a = build(days[0]), b = build(days[1])
+  assert.deepEqual(a.log.items.map(({ id, ...item }) => item), [{ projectId: 'p-A', projectName: 'A프로젝트', sub: '', title: '검색 화면 손보기', details: ['빈 결과 안내 추가'], status: 'done', excluded: false }])
+  assert.deepEqual(a.log.shares, [{ projectId: 'p-A', md: 0.75 }])
+  assert.equal(a.mismatch, true)
+  assert.deepEqual(b.log.items.map((item) => [item.projectId, item.sub, item.title, item.status]), [['p-A', '설정', '알림 항목 추가', 'done'], ['p-B', '', '점검 스크립트 작성', 'doing']])
+  assert.deepEqual(b.log.shares, [{ projectId: 'p-A', md: 0.25 }, { projectId: 'p-B', md: 0.75 }])
+  assert.equal(b.mismatch, false)
+  assert.equal(b.conflict, false)
+})
+
+test('BOM·UTF-8·CP949를 읽고 글이 아닌 파일은 거절한다', () => {
+  const euckr = new Uint8Array([0xC7, 0xD1, 0xB1, 0xDB]) // '한글'
+  assert.deepEqual(decodeText(euckr), { text: '한글', encoding: 'euc-kr' })
+  assert.deepEqual(decodeText(new TextEncoder().encode('한글')), { text: '한글', encoding: 'utf-8' })
+  assert.deepEqual(decodeText(new Uint8Array([0xEF, 0xBB, 0xBF, 0x61])), { text: 'a', encoding: 'utf-8' })
+  assert.deepEqual(decodeText(new Uint8Array([0xFF, 0xFE, 0x5C, 0xD5])), { text: '한', encoding: 'utf-16le' })
+  assert.deepEqual(decodeText(new Uint8Array([0xFE, 0xFF, 0xD5, 0x5C])), { text: '한', encoding: 'utf-16be' })
+  assert.equal(decodeText(euckr, 'utf-8').encoding, 'utf-8')
+  assert.equal(decodeText(new Uint8Array([0x50, 0x4B, 0x03, 0x00])).error, '텍스트 파일이 아니에요.')
+  assert.equal(parse('a\0b').error, '텍스트 파일이 아니에요.')
+})
+
+test('파일·글·줄·날 한도를 넘으면 읽지 않는다', () => {
+  const size = '2MiB, 2만 줄까지 읽어요. 나눠서 가져와 주세요.'
+  assert.equal(decodeText(new Uint8Array(2 * 1024 * 1024 + 1)).error, size)
+  assert.equal(parse('a'.repeat(1_000_001)).error, size)
+  assert.equal(parse('a\n'.repeat(20_001)).error, size)
+  const heads = Array.from({ length: 801 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10) + '\n- 일').join('\n')
+  assert.equal(parse(heads).error, '한 번에 800일까지예요.')
+})
+
+test('연도 없는 머리·역행·중복·요일·미래 날짜를 표시한다', () => {
+  const { days, skipped } = parse(`머리 앞 줄
+[ 업무보고 03.17 ] 팀 이름
+- 가
+[ 업무보고 2026.12.30 ]
+- 나
+[ 업무보고 12.29 ]
+- 다
+2027/03/17 (목)
+- 라
+2027. 6. 1.
+- 마`)
+  const by = Object.fromEntries(days.map((day) => [day.date, day]))
+  assert.deepEqual(Object.keys(by), ['2027-03-17', '2026-12-30', '2026-12-29', '2027-06-01'])
+  assert.deepEqual(skipped.map((row) => row.line), [1])
+  assert.equal(by['2027-03-17'].duplicate, true)
+  assert.equal(by['2027-03-17'].weekdayMismatch, true)
+  assert.deepEqual(by['2027-03-17'].items.map((item) => item.title), ['가', '라'])
+  assert.deepEqual([by['2026-12-29'].backwards, by['2026-12-29'].selected], [true, false])
+  assert.equal(by['2026-12-30'].backwards, false) // 연도를 적은 머리는 역행으로 보지 않는다
+  assert.deepEqual([by['2027-06-01'].future, by['2027-06-01'].selected], [true, false])
+  assert.equal(by['2027-03-17'].selected, true)
+})
+
+test('없는 날짜의 머리 아래 줄은 앞 날에 붙지 않는다', () => {
+  const { days, skipped } = parse('2027-02-26\n- 가\n2027-02-30\n- 나')
+  assert.deepEqual(days[0].items.map((item) => item.title), ['가'])
+  assert.deepEqual(skipped.map((row) => row.line), [3, 4])
+})
+
+test('연차·휴일 날과 내용 없는 날은 넣을 수 없다', () => {
+  const { days } = parse('2027-03-01 (월) 대체휴일\n2027-03-02\n연차 : 오전\n2027-03-03\n2027-03-04 반차, A프로젝트 0.5\n- 가')
+  assert.deepEqual(days.map((day) => [day.leave, day.items.length, day.selected]), [[true, 0, false], [true, 0, false], [false, 0, false], [true, 1, true]])
+  assert.equal(days[3].items[0].projectName, 'A프로젝트')
+})
+
+test('주간보고 구간은 날짜로 묶기 전에 버린다', () => {
+  const { days, weekly } = parse(`2027-03-19
+3월 3주차
+[A]
+- 주간 요약
+2027-03-19
+- 일일 작업
+2027-03-26
+3월 4주차 주간보고
+- 주간 요약`)
+  assert.deepEqual(days.map((day) => [day.date, day.duplicate, day.items.map((item) => item.title)]), [['2027-03-19', false, ['일일 작업']]])
+  assert.deepEqual(weekly.map((row) => [row.line, row.date, row.count]), [[1, '2027-03-19', 3], [7, '2027-03-26', 2]])
+})
+
+test('상태 접미사를 정한 뒤 제목에서 떼고 글머리·들여쓰기를 읽는다', () => {
+  const { days, skipped } = parse(`2027-03-17
+* 가 예정
+• 나 (진행중)
+1. 다 (예정)
+2) (진행 중)
+- 라예정
+    - 하위 글머리
+\t.붙은 점
+· 가운뎃점
+└ 꺾음
+    .env 확인
+메모 줄
+<다음 예정>
+- 마`)
+  assert.deepEqual(days[0].items.map((item) => [item.title, item.status]), [['가', 'planned'], ['나', 'doing'], ['다', 'planned'], ['(진행 중)', 'doing'], ['라예정', 'done'], ['마', 'planned']])
+  assert.deepEqual(days[0].items[4].details, ['하위 글머리', '붙은 점', '가운뎃점', '꺾음', '.env 확인'])
+  assert.deepEqual(skipped.map((row) => row.line), [12])
+})
+
+test('공수는 같은 곳에서만 더하고 공수 줄이 머리보다 앞선다', () => {
+  const day = first('2027-03-17 A 0.5, B: 0.5\n공수 : A 0.2, A 0.3, B 0.4, C 0.1\n[A]\n- 가\n[B]\n- 나\n[C]\n- 다 예정')
+  assert.deepEqual(day.log.shares, [{ projectId: 'p-A', md: 0.5 }, { projectId: 'p-B', md: 0.4 }])
+  assert.equal(day.conflict, true)
+  assert.equal(day.mismatch, true)
+  assert.deepEqual(day.dropped, [{ name: 'C', md: 0.1, why: 'uncounted' }])
+  assert.equal(first('2027-03-17 A 0.5\n공수 : A 0.5\n- 가').conflict, false)
+})
+
+test('한 프로젝트 값이 하루 몫과 같으면 비우고 범위 밖 값은 넣지 않는다', () => {
+  assert.deepEqual(first('2027-03-17 A 1\n- 가').log.shares, [])
+  assert.deepEqual(first('2027-03-17 A 0.5\n- 가', { capacity: 0.5 }).log.shares, [])
+  assert.deepEqual(first('2027-03-17 A 0.5\n- 가', { capacity: 0 }).log.shares, [{ projectId: 'p-A', md: 0.5 }])
+  for (const value of ['0', '1.5', '0.125']) {
+    const day = first(`2027-03-17 A ${value}\n- 가`)
+    assert.deepEqual([day.log.shares, day.dropped.map((row) => row.why), day.mismatch], [[], ['invalid'], false])
+  }
+  const partial = first('2027-03-17\n공수 : A 0.5, 없는 0.5\n[A]\n- 가\n[B]\n- 나', { projectOf: (name) => name === '없는' ? null : projectOf(name) })
+  assert.deepEqual([partial.log.shares.length, partial.mismatch, partial.dropped.map((row) => row.why)], [1, true, ['unmatched']])
+  assert.deepEqual(first('2027-03-17\n- 가').log.shares, [])
+})
+
+test('맞추지 않은 이름을 알리고 같은 항목은 하나로 합친다', () => {
+  const day = first('2027-03-17\n- 항목  하나\n   . 세부\n- 항목 하나\n   . 세부\n   . 둘째', { projectOf: () => null })
+  assert.deepEqual(day.unmatched, [''])
+  assert.deepEqual(day.log.items.map((item) => [item.projectId, item.title, item.details]), [['', '항목  하나', ['세부', '둘째']]])
+})
+
+test('비밀번호로 보이는 줄은 기본으로 빼고 켜면 넣는다', () => {
+  const text = `2027-03-17
+[A]
+- 계정 비밀번호 Abc!2345
+   . 딸린 세부
+(비번: Qwer1234!)
+- 서버 점검
+   . 비밀번호 : Zxcv!9876
+   . 정상 확인`
+  const off = first(text)
+  assert.deepEqual(off.log.items.map((item) => [item.sub, item.title, item.details]), [['', '서버 점검', ['정상 확인']]])
+  assert.equal(off.secretCount, 4)
+  const on = first(text, { includeSecrets: true })
+  assert.deepEqual(titles(on.log), ['계정 비밀번호 Abc!2345', '서버 점검'])
+  assert.deepEqual([on.log.items[1].sub, on.log.items[1].details.length, on.secretCount], ['비번: Qwer1234!', 2, 4])
+})
+
+test('하루 몫은 휴가·공휴일·주말로 센다', () => {
+  const map = capacities([{ from: '2027-03-01', to: '2027-03-06', holidays: [{ date: '2027-03-01' }], leaves: [{ type: '반차', startDate: '2027-03-02', owner: '나' }] }])
+  assert.deepEqual(['01', '02', '03', '06'].map((day) => map.get('2027-03-' + day)), [0, 0.5, 1, 0])
+})
