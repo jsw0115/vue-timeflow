@@ -44,7 +44,8 @@ const cascade = (blocks, ...selectors) => Object.assign({}, ...blocks.filter(b =
 function modeColors(blocks, mode) {
   const own = `[data-theme='${mode}']`
   must(blocks.some(b => b.selectors.includes(own)), `tokens.css에서 ${own} 블록을 찾지 못했다`)
-  const vars = cascade(blocks, ':root', '[data-theme]', own)
+  // :root를 겹치지 않는다. 모드 블록에서 빠진 색이 라이트 값으로 조용히 채워지지 않게 한다
+  const vars = cascade(blocks, '[data-theme]', own)
   const resolve = value => value.replace(/var\((--[\w-]+)\)/g, (_, name) => resolve(must(vars[name], `tokens.css에 ${name}가 없다`)))
   // scrim은 투명도가 있는 rgba라 색 변수로 옮기지 않는다
   const names = Object.keys(vars).filter(name => name.startsWith('--c-') && name !== '--c-scrim')
@@ -166,8 +167,12 @@ async function build() {
   const base = cascade(blocks, ':root')
   const info = modeInfo(read(themeView), [...THEME_MODES])
   const modes = Object.fromEntries(THEME_MODES.map(id => [id, { ...info[id], color: modeColors(blocks, id) }]))
-  const colorNames = Object.keys(modes[THEME_MODES[0]].color).sort().join()
-  for (const id of THEME_MODES) must(Object.keys(modes[id].color).sort().join() === colorNames, `${id} 모드의 색 이름이 ${THEME_MODES[0]}와 다르다`)
+  const colorNames = Object.keys(modes[THEME_MODES[0]].color)
+  for (const id of THEME_MODES) {
+    const names = Object.keys(modes[id].color)
+    const differ = [...colorNames.filter(n => !names.includes(n)), ...names.filter(n => !colorNames.includes(n))]
+    must(!differ.length, `${id} 모드와 ${THEME_MODES[0]} 모드의 색 이름이 다르다: ${differ.join(', ')}`)
+  }
 
   const dims = (pattern, label) => {
     const entries = Object.keys(base).flatMap(cssVar => {

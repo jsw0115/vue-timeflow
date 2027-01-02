@@ -1,6 +1,6 @@
 # 화면 목록과 사용자 동선 (UI 전면 개편 1단계 조사)
 
-작성일 2026-12-18. 수정일 2026-12-26(선배 인증 화면 2개를 3절·6절 표에 더함. 다른 내용과 개수는 2026-12-18 조사 시점 그대로).
+작성일 2026-12-18. 수정일 2026-12-26(선배 인증 화면 2개를 3절·6절 표에 더함). 2027-01-02 2절 배지 열을 지금 `MENU_STATUS`에 맞춤. 다른 내용과 개수는 2026-12-18 조사 시점 그대로다.
 
 상태: 1단계 조사 결과(코드 변경 없음). 채택된 설계가 아니다. 브랜치 `docs/ui-redesign-audit` 기준.
 
@@ -59,7 +59,7 @@
 
 정의는 `router/index.js:115-203`의 `navGroups` 7묶음 50항목이다. LNB 렌더에서 `/chat`, `/planner`를 빼므로(`App.vue:198`) 실제 메뉴 버튼은 48개다. 배지 열은 `features/start/personas.mjs`의 `MENU_STATUS`다.
 
-**배지 열만 2027-01-02에 맞췄다.** 지금 `MENU_STATUS`에는 `/insight`·`/sync`(연결 전) 2개뿐이고, 숨긴 화면은 메뉴에 나오지 않아 배지도 보이지 않는다. 설정 구역은 `billing`·`integrations`를 숨긴다(D10). 조사 때 배지가 있던 다른 화면은 실제 자료로 바뀌어 메뉴에 다시 올렸다. 화면 수·"저장" 열은 조사 시점 그대로다.
+**배지 열만 2027-01-02에 맞췄다.** 지금 `MENU_STATUS`에는 `/insight`·`/sync`(연결 전) 2개뿐이고, 숨긴 화면은 메뉴에 나오지 않아 배지도 보이지 않는다. 설정 구역은 `billing`·`integrations`를 숨긴다(D10). 조사 때 배지가 있던 다른 화면은 실제 자료로 바뀌어 메뉴에 다시 올렸다. `/chat`도 지금은 '모든 메뉴'에 보인다. 화면 수·"저장" 열은 조사 시점 그대로다.
 
 ### 메인
 
@@ -139,7 +139,7 @@
 | `/share/preview` | 공유 프리뷰 | `views/share/SharePreviewView.vue` | SNS 이미지 만들기 | 로컬 | |
 | `/share/blocked` | 차단 목록 | `views/share/BlockListView.vue` | 차단 | 서버 | |
 | `/address` | 주소록 | `views/address/AddressBookView.vue` | 연락처 | 듀얼(로그아웃은 고정 예시) | |
-| `/chat` | 채팅 | `features/chat/views/ChatWorkspace.vue` | DM·그룹 | 서버 | LNB 숨김 |
+| `/chat` | 채팅 | `features/chat/views/ChatWorkspace.vue` | DM·그룹 | 서버 | |
 | `/community` | 커뮤니티 | `views/community/CommunityFeedView.vue` | 찾기 | 서버 | |
 | `/community/new` | 커뮤니티 만들기 | `views/community/CommunityCreateView.vue` | 모달 열기용 리다이렉트 | - | |
 | `/community/ranking` | 랭킹 | `views/community/RankingView.vue` | | 서버 | |
