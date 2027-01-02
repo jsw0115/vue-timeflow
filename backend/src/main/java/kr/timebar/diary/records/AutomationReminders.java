@@ -1,6 +1,7 @@
 // 자동화 알림(DEC-262). 사용자가 앱·알림함을 열 때 켜 둔 규칙(루틴 연속 놓침, 밀린 할 일, 일정 회고, 메모의 할 일 제안)만 계산해 알림을 만든다.
 package kr.timebar.diary.records;
 
+import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
@@ -8,6 +9,8 @@ import kr.timebar.diary.feature.RecurrenceRule;
 import kr.timebar.diary.task.TaskEntity;
 import kr.timebar.diary.task.TaskRepository;
 import kr.timebar.diary.task.TaskStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
@@ -28,6 +31,7 @@ public class AutomationReminders {
     private final TaskRepository tasks;
     private final ScheduleService schedules;
     private final DayPolicy days;
+    private static final Logger log = LoggerFactory.getLogger(AutomationReminders.class);
     private final Map<String, Instant> lastRun = new ConcurrentHashMap<>();
 
     public AutomationReminders(FeatureStore store, TaskRepository tasks, ScheduleService schedules, DayPolicy days) { this.store = store; this.tasks = tasks; this.schedules = schedules; this.days = days; }
@@ -72,8 +76,12 @@ public class AutomationReminders {
     /** 마지막 완료 뒤 어제까지 놓친 회차가 needed번 이상인 루틴. 최대 366일을 세고, 마지막으로 놓친 회차가 35일보다 오래됐으면 뺀다. */
     private List<Candidate<LocalDate>> streaks(String user, LocalDate today, int needed) {
         var done = new HashMap<String, TreeSet<LocalDate>>();
-        for (var log : store.all(user, FeatureType.ROUTINE_COMPLETION))
-            if (Boolean.TRUE.equals(log.get("completed"))) done.computeIfAbsent(FeatureInput.text(log, "routineId"), id -> new TreeSet<>()).add(LocalDate.parse(FeatureInput.text(log, "date")));
+        for (var row : store.all(user, FeatureType.ROUTINE_COMPLETION)) {
+            if (!Boolean.TRUE.equals(row.get("completed"))) continue;
+            LocalDate date = ScheduleService.readDate(row.get("date"));
+            if (date == null) { skipped("루틴 완료 기록", row); continue; }
+            done.computeIfAbsent(FeatureInput.text(row, "routineId"), id -> new TreeSet<>()).add(date);
+        }
         var found = new ArrayList<Candidate<LocalDate>>();
         for (var routine : store.all(user, FeatureType.ROUTINE_RECORD)) {
             String id = routine.get("id").toString();
@@ -118,7 +126,9 @@ public class AutomationReminders {
         LocalDate today = day.today();
         for (var event : schedules.occurrences(user, today.minusDays(2).toString(), today.plusDays(1).toString())) {
             if (!work.equals(event.get("category"))) continue;
-            Instant at = FeatureInput.date(event.get("endDate").toString()).atTime(FeatureInput.time(event.get("endTime").toString())).atZone(day.zone()).toInstant();
+            LocalTime endTime = readTime(event.get("endTime"));
+            if (endTime == null) { skipped("일정", event); continue; }
+            Instant at = FeatureInput.date(event.get("endDate").toString()).atTime(endTime).atZone(day.zone()).toInstant();
             LocalDate date = day.dateOf(at.minusSeconds(1));
             if (!at.isAfter(now) && !date.isBefore(today.minusDays(1))) ended.computeIfAbsent(date, key -> new ArrayList<>()).add(new Ended(at, event.get("occurrenceKey").toString(), event.get("title")));
         }
@@ -141,11 +151,16 @@ public class AutomationReminders {
     private List<Candidate<Instant>> memos(String user, Instant now) {
         var found = new ArrayList<Candidate<Instant>>();
         for (var memo : store.all(user, FeatureType.MEMO)) {
-            Instant edited = Instant.parse(memo.get("updatedAt").toString());
+            Instant edited = readInstant(memo.get("updatedAt"));
+            if (edited == null) { skipped("메모", memo); continue; }
             if (edited.isBefore(now.minus(Duration.ofDays(7))) || !Boolean.TRUE.equals(memo.get("actionable")) && !tagged(memo, "title") && !tagged(memo, "body")) continue;
             found.add(new Candidate<>(edited, "auto:memo:" + memo.get("id"), "‘" + memo.get("title") + "’ 메모를 할 일로 옮겨 볼까요?", "/memos", NEVER));
         }
         return found;
     }
+    /** 읽을 수 없는 행은 그 행만 건너뛴다. 본문은 남기지 않는다. */
+    private static void skipped(String what, Map<String,Object> row) { log.warn("값을 읽을 수 없는 {}을(를) 건너뜁니다. id={}", what, row.get("id")); }
+    private static LocalTime readTime(Object value) { try { return FeatureInput.time(String.valueOf(value)); } catch (ApiException e) { return null; } }
+    private static Instant readInstant(Object value) { try { return Instant.parse(String.valueOf(value)); } catch (java.time.format.DateTimeParseException e) { return null; } }
     private static boolean tagged(Map<String,Object> memo, String field) { return TODO_TAG.matcher(Normalizer.normalize(FeatureInput.text(memo, field), Normalizer.Form.NFKC)).find(); }
 }

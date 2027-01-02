@@ -313,4 +313,15 @@ class FeatureHttpTest {
         mvc.perform(delete("/api/work/portfolio-bundles/" + id).param("version", "2")).andExpect(status().isNoContent());
     }
     private void authenticate(String user, String role) { SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "test@example.test", role), null, List.of())); }
+
+    /** 그날 기록이 이미 있으면 version 없는 다른 값은 충돌(409)이고, 같은 값은 그대로 준다. */
+    @Test void routineHistoryWithoutVersionConflictsOnlyWhenTheValueDiffers() throws Exception {
+        String id = store.create(owner, FeatureType.ROUTINE_RECORD, Map.of("title", "루틴", "startDate", "2026-10-10", "time", "09:00", "duration", 30, "days", List.of(0,1,2,3,4,5,6), "goal", Map.of("count", 1, "unit", "회"))).get("id").toString();
+        String path = "/api/routine-records/" + id + "/history/2026-10-12";
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"completed\":true}")).andExpect(status().isOk());
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"completed\":true}")).andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(1));
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"completed\":false}")).andExpect(status().isConflict());
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"completed\":false,\"version\":\"1\"}")).andExpect(status().isBadRequest());
+        mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"completed\":false,\"version\":1}")).andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2));
+    }
 }

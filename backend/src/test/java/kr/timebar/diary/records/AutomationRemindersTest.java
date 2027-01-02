@@ -354,4 +354,23 @@ class AutomationRemindersTest {
             clear("NOTIFICATION");
         }
     }
+
+    /** 읽을 수 없는 행은 그 행만 빠지고 나머지 알림은 그대로 만든다. */
+    @Test void unreadableRowsAreSkippedOneByOne() {
+        String id = routine("스트레칭", "2026-11-01", Map.of());
+        store.create(user, FeatureType.ROUTINE_RECORD, Map.of("title", "시작일 없음", "days", EVERY_DAY));
+        store.create(user, FeatureType.ROUTINE_RECORD, Map.of("title", "요일 없음", "startDate", "2026-11-01"));
+        store.create(user, FeatureType.ROUTINE_COMPLETION, id + "@x", Map.of("routineId", id, "completed", true));
+        store.create(user, FeatureType.ROUTINE_COMPLETION, id + "@y", Map.of("routineId", id, "completed", true, "date", "11월 3일"));
+        event("주간 회의", "업무", "2026-11-23T10:00", "2026-11-23T11:00");
+        store.create(user, FeatureType.SCHEDULE, Map.of("title", "날짜 없음", "category", "업무", "startTime", "10:00", "endTime", "11:00"));
+        store.create(user, FeatureType.SCHEDULE, Map.of("title", "시각 없음", "category", "업무", "startDate", "2026-11-23", "endDate", "2026-11-23"));
+        String good = memo("장보기 #할일", "", "2026-11-23T09:00"), bad = memo("읽을 수 없음 #할일", "", "2026-11-23T09:00");
+        jdbc.update("UPDATE feature_record SET updated_at='-' WHERE owner_id=? AND kind='MEMO' AND record_id=?", user, bad);
+        rules(Map.of(STREAK, true, REVIEW, true, MEMO, true));
+        assertEquals(3, run("2026-11-23T12:00"));
+        assertEquals(Set.of("auto:streak:" + id + ":start", "auto:review:2026-11-23", "auto:memo:" + good), ids());
+        assertEquals("‘주간 회의’ 회고를 남겨 보세요", note("auto:review:2026-11-23").get("title"));
+        assertDoesNotThrow(() -> runDue("2026-11-23T18:50"));
+    }
 }

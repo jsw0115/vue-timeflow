@@ -3,6 +3,7 @@ package kr.timebar.diary.records;
 
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
 import kr.timebar.diary.feature.FeatureType;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +28,7 @@ class OccurrenceOverrideTest {
 
     @Autowired RecordService records;
     @Autowired ScheduleService schedules;
+    @Autowired FeatureStore store;
     private String user;
 
     @BeforeEach
@@ -118,6 +120,16 @@ class OccurrenceOverrideTest {
     private void assertInvalid(Map<String, Object> recurrence) {
         var error = assertThrows(ApiException.class, () -> schedule("2026-11-23", "2026-11-23", "10:00", "11:00", recurrence));
         assertEquals(ErrorCode.VALIDATION_FAILED, error.errorCode());
+    }
+
+    /** 날짜를 읽을 수 없는 일정은 그 일정만 빠진다. */
+    @Test
+    void anEventWithoutReadableDatesIsLeftOut() {
+        schedule("2026-11-23", "2026-11-23", "10:00", "11:00", weekly());
+        store.create(user, FeatureType.SCHEDULE, Map.of("title", "날짜 없음"));
+        store.create(user, FeatureType.SCHEDULE, Map.of("title", "틀린 날짜", "startDate", "2026-11-23", "endDate", "내일"));
+
+        assertEquals(List.of("주간 회의"), schedules.occurrences(user, "2026-11-23", "2026-11-23").stream().map(row -> row.get("title")).toList());
     }
 
     private String schedule(String startDate, String endDate, String startTime, String endTime, Map<String, Object> recurrence) {
