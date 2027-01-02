@@ -1563,8 +1563,8 @@ class AdminTwoFactorHttpTest {
 
                 var reply = overlapped(() -> { users.findByIdForUpdate(admin.getId()); jdbc.update(ended.getKey(), admin.getId()); }, write.send());
 
-                // 뒤의 둘은 READ_COMMITTED라 H2에서도 바뀐 값을 읽는다
-                assertEquals(i >= 4 ? 401 : ended.getValue(), reply.status(), write.name());
+                // 문의 접수(첫째)와 뒤의 둘은 READ_COMMITTED라 H2에서도 바뀐 값을 읽는다
+                assertEquals(i == 0 || i >= 4 ? 401 : ended.getValue(), reply.status(), write.name());
                 assertEquals(before, records(), write.name());
             }
         }
