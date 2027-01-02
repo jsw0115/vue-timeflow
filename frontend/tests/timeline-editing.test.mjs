@@ -2,7 +2,7 @@
 import test, { before, after, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { h, nextTick } from 'vue'
+import { h, nextTick, watch } from 'vue'
 import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
 
 before(startSsr)
@@ -297,6 +297,109 @@ test('저장 결과 404·못 읽음·확인 못 함은 시트에 각각의 문�
   const s = await timeline({ events: [event(5, '09:00', '10:00')] })
   await s.open('일정 5'); await s.sheet().onSave(TIMES); await settle()
   assert.deepEqual([s.sheet().error.text, s.sheet().error.reload], ['저장됐는지 확인하지 못했어요', true])
+})
+
+/** 일정 5를 한 행으로 둔 서버. version이 다르면 409이고, 화면의 일정은 부모처럼 목록에서 그날 것만 내려준다 */
+async function oneEvent() {
+  const row = { id: 5, version: 1, title: '점검', startDate: DAY, startTime: '09:00', endDate: DAY, endTime: '10:00' }
+  const world = { row, readOne: true }
+  await signIn((method, path, body) => {
+    if (method === 'PUT') return body.version === row.version ? [200, Object.assign(row, body, { version: row.version + 1 })] : [409, null]
+    if (path === '/api/schedules/5') return world.readOne ? [200, { ...row }] : [500, null]
+    return [200, path === '/api/schedules' ? { items: [{ ...row }], total: 1 } : []]
+  })
+  const { events, eventStore } = await load('store/appState.js'), { eventsOn } = await load('features/planner/dayData.js')
+  await eventStore.reload()
+  const s = await timeline({ events: eventsOn(events.value, DAY) })
+  const stop = watch(eventStore.list, () => { if (view) view.app._instance.props.events = eventsOn(events.value, DAY) }, { deep: true, flush: 'sync' })
+  return { ...s, world, stop }
+}
+const ELSEWHERE = { startDate: '2026-12-19', startTime: '14:00', endDate: '2026-12-19', endTime: '15:00', version: 2 }
+const LONGER = { startTime: '09:00', endTime: '10:30' }
+
+test('시트를 연 동안 다른 날짜로 옮겨진 일정은 다시 저장해도 보내지 않고 이 날짜에 없다고 알린다', async () => {
+  for (const readOne of [true, false]) {
+    const s = await oneEvent()
+    try {
+      await s.open('점검')
+      Object.assign(s.world.row, ELSEWHERE); s.world.readOne = readOne
+      await s.sheet().onSave(LONGER); await settle()
+      assert.match(s.sheet().error.text, readOne ? /^다른 곳에서 먼저 바뀌었어요/ : /^최신 내용을 불러오지 못했어요$/)
+      if (!readOne) {
+        assert.equal(s.sheet().error.reload, true)
+        await s.sheet().onReload(); await settle()
+        assert.equal(s.sheet().error, null)
+      }
+      await s.sheet().onSave(LONGER); await settle()
+      assert.equal(server.sent.length, 1, '처음 거절된 요청뿐이다')
+      assert.deepEqual([s.sheet().open, s.sheet().error.text, s.toast().open], [true, '이 날짜에 없어요', false])
+      assert.deepEqual([s.world.row.startDate, s.world.row.startTime], ['2026-12-19', '14:00'])
+    } finally { s.stop(); view.app.unmount(); view = null; server.sent = [] }
+  }
+})
+
+test('시트를 연 동안 지워진 일정은 다시 저장해도 지워졌다고 알린다', async () => {
+  const { eventStore } = await load('store/appState.js')
+  const s = await oneEvent()
+  try {
+    await s.open('점검')
+    const reply = server.reply
+    server.reply = (method, path, body) => (path === '/api/schedules' ? [200, { items: [], total: 0 }] : reply(method, path, body))
+    await eventStore.reload(); await nextTick()
+    await s.sheet().onSave(LONGER); await settle()
+    assert.deepEqual([server.sent.length, s.sheet().error.text], [0, '이미 지워졌어요'])
+  } finally { s.stop() }
+})
+
+test('시트를 연 동안 다른 날짜로 옮겨진 계획 블록도 다시 저장하면 보내지 않고 이 날짜에 없다고 알린다', async () => {
+  for (const readable of [true, false]) {
+    await signIn((method) => (method === 'PUT' ? [409, null] : [200, []]))
+    const gone = () => { view.app._instance.props.blocks = [] }
+    const s = await timeline({ blocks: [shownBlock(blockRow())], reloadBlocks: async () => { if (readable) gone(); return readable } })
+    await s.open('보고서'); await s.sheet().onSave(TIMES); await nextTick()
+    assert.match(s.sheet().error.text, readable ? /^다른 곳에서 먼저 바뀌었어요/ : /^최신 내용을 불러오지 못했어요$/)
+    // 화면의 오류 상자에서 다시 불러온 뒤
+    gone(); await nextTick()
+    await s.sheet().onSave(TIMES); await nextTick()
+    assert.deepEqual([server.sent.length, s.sheet().error.text], [1, '이 날짜에 없어요'])
+    view.app.unmount(); view = null; server.sent = []
+  }
+})
+
+test('타임라인 위 안내에서 다시 불러오면 포커스가 타임라인으로 가고, 시트에서 부르거나 실패하면 옮기지 않는다', async () => {
+  let readable = false
+  await signIn(serverEvents({ id: 5, startDate: DAY }, () => readable))
+  readable = true; await (await load('store/appState.js')).eventStore.reload(); readable = false
+  const s = await timeline({ events: [event(5, '09:00', '10:00')] })
+  // 브라우저처럼 포커스를 쥔 버튼이 사라지면 body로 풀리게 한다
+  document.body = {}
+  const retry = () => view.find('button').find((el) => text(el).includes('다시 불러오기'))
+  await s.open('일정 5')
+  const saved = s.sheet().onSave(TIMES)
+  s.sheet().onClose(); await saved; await settle()
+  const button = retry(); button.focus()
+  await button.on.click({}); await settle()
+  assert.ok(retry() && document.activeElement === retry(), '실패하면 버튼에 남는다')
+  readable = true
+  await retry().on.click({}); await settle()
+  assert.equal(retry(), undefined)
+  assert.ok(document.activeElement?.class === 'tl-scroll', '타임라인 상자')
+
+  readable = false
+  await s.open('일정 5'); await s.sheet().onSave(TIMES); await settle()
+  const inSheet = { tag: 'section' }
+  document.activeElement = inSheet; readable = true
+  await s.sheet().onReload(); await settle()
+  assert.ok(document.activeElement === inSheet, '시트 안의 포커스는 그대로다')
+  document.activeElement = document.body
+  await s.sheet().onReload(); await settle()
+  assert.ok(document.activeElement === document.body, '시트가 열려 있으면 뒤 화면으로 보내지 않는다')
+})
+
+test('아직 보내지 않은 변경이 있다는 안내는 영어 사전에도 있다', async () => {
+  const { offlineOnlyError } = await load('features/records/syncedCollection.mjs')
+  const { EN } = await load('features/i18n/dictionary.mjs')
+  assert.ok(EN[offlineOnlyError().message])
 })
 
 test('참석자 확인에서 취소하면 요청이 없고 시트가 그대로다', async () => {

@@ -263,6 +263,98 @@ test('상자 아래 32px에 닿으면 스크롤하고 블록도 따라간다', a
   assert.ok(sent[0].startTime > '10:15', sent[0].startTime)
 })
 
+/** 보이는 높이 700px에 11시 계획 하나. y에서 길게 누르거나(touch) 집고, 이어서 moves로 움직인 뒤 1.6초 기다렸다 놓는다 */
+async function edge(t, { scrollTop, y, moves = [], by }) {
+  const s = await timeline({ blocks: [shownBlock({ startTime: '11:00:00', endTime: '12:00:00' })] })
+  s.scroller.getBoundingClientRect = () => ({ top: 0, bottom: 700, left: 0, width: 400, height: 700 })
+  s.scroller.scrollTop = scrollTop
+  sent.length = 0
+  const last = moves.at(-1) ?? y
+  if (by === 'touch') {
+    s.block().on.touchstart(touch([10, y]))
+    t.mock.timers.tick(400)
+    for (const at of moves) s.scroller.on.touchmove(touch([10, at]))
+  } else {
+    s.block().on.pointerdown(ev({ clientY: y }))
+    for (const at of moves) windowOn.pointermove(ev({ clientY: at }))
+  }
+  t.mock.timers.tick(1600)
+  const scrolled = s.scroller.scrollTop - scrollTop
+  if (by === 'touch') s.scroller.on.touchend(ev({ touches: [] }))
+  else windowOn.pointerup(ev({ clientY: last }))
+  await settle()
+  const saved = times()
+  view.app.unmount(); view = null
+  return { scrolled, saved }
+}
+// 계획이 상자의 위·아래 끝에 걸치는 스크롤 자리
+const AT_TOP = { scrollTop: 690, y: 20 }, AT_BOTTOM = { scrollTop: 60, y: 684 }
+
+test('가장자리에서 집어도 그쪽으로 움직이지 않으면 스크롤하지 않고 제자리에 둔다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  const still = { scrolled: 0, saved: [] }
+  assert.deepEqual(await edge(t, { ...AT_BOTTOM, by: 'touch' }), still, '아래 끝을 길게 누르고 그대로 뗌')
+  assert.deepEqual(await edge(t, { ...AT_TOP, by: 'touch' }), still, '위 끝을 길게 누르고 그대로 뗌')
+  assert.deepEqual(await edge(t, { ...AT_BOTTOM, moves: [690], by: 'touch' }), still, '누르는 동안의 손가락 흔들림')
+  assert.deepEqual(await edge(t, { ...AT_TOP, moves: [14], by: 'touch' }), still, '누르는 동안의 손가락 흔들림')
+  assert.deepEqual(await edge(t, { ...AT_TOP, moves: [26], by: 'mouse' }), still, '위 끝에서 안쪽으로 6px')
+  assert.deepEqual(await edge(t, { ...AT_BOTTOM, moves: [678], by: 'mouse' }), still, '아래 끝에서 안쪽으로 6px')
+})
+
+test('가장자리에서 집어 그쪽으로 끌면 스크롤하고 블록도 따라간다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  for (const by of ['touch', 'mouse']) {
+    const up = await edge(t, { ...AT_TOP, moves: [8], by }), down = await edge(t, { ...AT_BOTTOM, moves: [696], by })
+    assert.ok(up.scrolled < 0 && up.saved[0][1] < '11:00', by + ' 위로')
+    assert.ok(down.scrolled > 0 && down.saved[0][1] > '11:00', by + ' 아래로')
+  }
+})
+
+test('끄는 중에 다른 포인터가 움직이거나 놓여도 집은 포인터만 따른다', async () => {
+  const s = await timeline()
+  const mine = (over) => ev({ pointerId: 1, ...over }), other = (over) => ev({ pointerId: 2, pointerType: 'touch', ...over })
+  s.block().on.pointerdown(mine({ clientY: Y(9, 30) }))
+  windowOn.pointermove(mine({ clientY: Y(10, 30) }))
+  windowOn.pointermove(other({ clientY: Y(13) }))
+  windowOn.pointermove(other({ clientY: Y(13), buttons: 0 }))
+  windowOn.pointerup(other({ clientY: Y(13) }))
+  windowOn.pointercancel(other())
+  await settle()
+  assert.equal(sent.length, 0)
+  windowOn.pointerup(mine({ clientY: Y(10, 30) })); await settle()
+  assert.deepEqual(times(), [[DAY, '10:00', '11:00']])
+})
+
+test('펜을 떼는 신호를 못 받았어도 다시 댄 펜은 새로 집는다', async () => {
+  const s = await timeline()
+  const pen = (pointerId, over) => ev({ pointerId, pointerType: 'pen', ...over })
+  s.block().on.pointerdown(pen(5, { clientY: Y(9, 30) }))
+  windowOn.pointermove(pen(5, { clientY: Y(12) }))
+  s.block().on.pointerdown(pen(6, { clientY: Y(9, 30) }))
+  windowOn.pointermove(pen(6, { clientY: Y(10, 30) }))
+  windowOn.pointerup(pen(6, { clientY: Y(10, 30) })); await settle()
+  assert.deepEqual(times(), [[DAY, '10:00', '11:00']])
+})
+
+test('끄는 중에 그 계획이 목록에서 사라지면 자동 스크롤을 멈춘다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  const s = await timeline()
+  s.scroller.getBoundingClientRect = () => ({ top: 0, bottom: 700, left: 0, width: 400, height: 700 })
+  s.block().on.touchstart(touch([10, Y(9, 30)]))
+  t.mock.timers.tick(400)
+  s.scroller.on.touchmove(touch([10, 690]))
+  t.mock.timers.tick(160)
+  assert.ok(s.scroller.scrollTop > 0)
+  view.app._instance.props.blocks = []; await nextTick()
+  const stopped = s.scroller.scrollTop
+  t.mock.timers.tick(1600)
+  assert.equal(s.scroller.scrollTop, stopped)
+  const next = touch([10, 300])
+  s.scroller.on.touchmove(next)
+  assert.equal(next.prevented, false, '다음 손가락은 스크롤할 수 있다')
+  assert.equal(sent.length, 0)
+})
+
 test('터치는 400ms 전에 8px 넘게 움직이면 스크롤이고, 길게 눌러 집은 뒤에는 옮긴다', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const s = await timeline()

@@ -38,6 +38,11 @@ test('길이 조절은 움직인 끝만 맞추고 15분보다 짧아지지 않�
   assert.deepEqual(resizeSpan(span('09:10', '10:00'), 'end', m('09:00'), DAYTIME), { start: m('09:10'), end: m('09:30') })
 })
 
+test('보이는 범위에서 잘린 계획의 보이는 끝은 화면 안에 15분을 남긴다', () => {
+  assert.deepEqual(resizeSpan(span('07:00', '09:00'), 'end', m('07:00'), DAYTIME), span('07:00', '08:15'))
+  assert.deepEqual(resizeSpan(span('22:00', '23:45'), 'start', m('23:45'), DAYTIME), span('22:45', '23:45'))
+})
+
 test('23:59 끝은 시작만 바꾸면 그대로이고 끝을 움직이면 23:45까지다', () => {
   const late = { start: m('23:00'), end: m('23:59') }
   assert.deepEqual(resizeSpan(late, 'start', m('22:00'), FROM_FOUR), { start: m('22:00'), end: m('23:59') })

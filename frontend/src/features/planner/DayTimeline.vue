@@ -157,9 +157,10 @@ function openPlan(key) {
   held.value = next; openKey.value = key; sheetError.value = null
 }
 const closeSheet = () => { openKey.value = ''; sheetError.value = null }
+const findEvent = (id) => allEvents.value.find((event) => String(event.id) === String(id))
 const saver = createTimelineSaver({
   userId: () => session.userId,
-  findEvent: (id) => allEvents.value.find((event) => String(event.id) === String(id)),
+  findEvent,
   updateEvent: (record, patch) => eventStore.update(record, patch),
   reloadEvents: async () => { await eventStore.reload(); return !eventStore.state.error },
   findBlock: (id) => props.blocks.find((block) => block.id === id)?.item,
@@ -211,7 +212,12 @@ async function keep(target, next, job) {
   if (openKey.value === key && props.date === date) sheetError.value = shown
   else notice.value = { ...shown, text: title + ' (' + target.startDate + '): ' + text }
 }
-const savePlan = (next) => { const target = plan.value; return keep(target, next, () => saver.save(target.target, next)) }
+function savePlan(next) {
+  const target = plan.value
+  // 다른 날짜로 옮겨진 일정은 이 날짜에서 보고 정한 시각으로 덮지 않는다. 지워진 것과 계획 블록은 저장 함수가 가른다
+  if (target.kind === 'event' && !keyOf(target.id) && findEvent(target.target.id)) { sheetError.value = { text: tr(FAILURE.missing) }; return }
+  return keep(target, next, () => saver.save(target.target, next))
+}
 // 끌기(DEC-376). 좌표는 화면 날짜 0시부터의 분이다
 const viewRange = () => ({ from: viewStartMin.value, to: viewStartMin.value + viewSpanMin.value })
 const minutes = (date, time) => toMinutes(props.date, date, time)
@@ -263,7 +269,11 @@ function undo() {
 }
 async function reloadPlans() {
   await eventStore.reload()
-  if (!eventStore.state.error) notice.value = sheetError.value = null
+  if (eventStore.state.error) return
+  notice.value = sheetError.value = null
+  await nextTick()
+  // 타임라인 위 안내의 누른 버튼이 사라졌으면 타임라인으로 옮긴다. 시트의 포커스는 시트가 맡는다
+  if (!openKey.value && (!document.activeElement || document.activeElement === document.body)) scroller.value?.focus()
 }
 // 날짜를 옮기면 앞 날짜의 시트·안내를 닫는다
 watch(() => props.date, () => { closeSheet(); notice.value = null })

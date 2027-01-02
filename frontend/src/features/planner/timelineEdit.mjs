@@ -35,11 +35,11 @@ export function moveSpan({ start, end }, wanted, range, onlyDay) {
   return best === null ? null : { start: best, end: best + length }
 }
 
-/** edge('start'|'end') 한쪽만 옮긴다. 움직인 끝만 15분에 맞추고 15분보다 짧아지지 않는다. */
+/** edge('start'|'end') 한쪽만 옮긴다. 움직인 끝만 15분에 맞추고, 보이는 길이가 15분보다 짧아지지 않는다. */
 export function resizeSpan({ start, end }, edge, wanted, range) {
   const [lo, hi] = edge === 'start'
-    ? [ceil(Math.max(dayOf(end) * DAY, range.from)), floor(end - STEP)]
-    : [ceil(start + STEP), floor(Math.min(dayOf(start) * DAY + LAST, range.to))]
+    ? [ceil(Math.max(dayOf(end) * DAY, range.from)), floor(Math.min(end, range.to) - STEP)]
+    : [ceil(Math.max(start, range.from) + STEP), floor(Math.min(dayOf(start) * DAY + LAST, range.to))]
   if (lo > hi) return null
   const at = clamp(round(wanted), lo, hi)
   return edge === 'start' ? { start: at, end } : { start, end: at }

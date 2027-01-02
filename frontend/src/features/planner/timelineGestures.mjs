@@ -28,8 +28,12 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
   }
   const follow = () => { if (grip?.active && !grip.cancelled) preview.value = { key: grip.key, ...spanNow() } }
   function autoScroll() {
+    // 끄는 계획이 목록에서 사라지면 touchend가 상자에 오지 않는다
+    if (!find(grip.key)) return cancel()
     const el = scroller.value, rect = el.getBoundingClientRect()
-    const step = grip.y < rect.top + EDGE ? -SPEED : grip.y > rect.bottom - EDGE ? SPEED : 0
+    // 가장자리에서 집기만 한 것과 안쪽으로 끄는 것은 스크롤이 아니다. 터치는 누르는 동안의 흔들림(SLOP)까지 뺀다
+    const moved = grip.y - grip.y0, toward = grip.touch ? SLOP + 1 : GRAB
+    const step = grip.y < rect.top + EDGE && moved <= -toward ? -SPEED : grip.y > rect.bottom - EDGE && moved >= toward ? SPEED : 0
     if (!step) return
     el.scrollTop += step
     follow()
@@ -37,7 +41,7 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
   function take(key, mode, point) {
     const info = find(key)
     if (!info?.handles?.[mode]) return null
-    return { key, mode, plan: info.plan, base: { start: info.start, end: info.end }, onlyDay: info.onlyDay, x: point.clientX, y: point.clientY, y0: point.clientY, at: minuteAt(point.clientY), active: false, cancelled: false }
+    return { key, mode, plan: info.plan, base: { start: info.start, end: info.end }, onlyDay: info.onlyDay, pointer: point.pointerId, type: point.pointerType, x: point.clientX, y: point.clientY, y0: point.clientY, at: minuteAt(point.clientY), active: false, cancelled: false }
   }
   function activate() { grip.active = true; scrolling = setInterval(autoScroll, 16); follow() }
   function halt() { clearTimeout(holding); clearInterval(scrolling); preview.value = null }
@@ -69,9 +73,11 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
     if (span && (span.start !== base.start || span.end !== base.end)) drop(plan, span)
   }
 
+  // 집은 포인터만 따른다. 펜을 쓰는 동안의 손바닥이나 다른 마우스는 끌기를 바꾸거나 끝내지 않는다
+  const mine = (event) => grip?.pointer === event.pointerId
   const WINDOW = {
     pointermove(event) {
-      if (!grip) return
+      if (!grip || !mine(event)) return
       // 버튼을 뗀 채 움직이면 놓기를 못 받은 것이다
       if (event.buttons === 0) return cancel()
       if (grip.cancelled) return
@@ -83,8 +89,8 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
       event.preventDefault()
       follow()
     },
-    pointerup: release,
-    pointercancel: cancel,
+    pointerup(event) { if (mine(event)) release(event) },
+    pointercancel(event) { if (mine(event)) cancel() },
     keydown(event) {
       if (event.key !== 'Escape' || !grip?.active) return
       event.preventDefault()
@@ -95,6 +101,8 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
 
   /** 마우스·펜으로 블록(mode 'move')이나 손잡이('start'·'end')를 누른다. 터치는 길게 누르기가 맡는다 */
   function grab(event, key, mode) {
+    // 떼는 신호를 못 받은 펜은 다시 대면 새 번호로 온다
+    if (grip && grip.type === event.pointerType && !mine(event)) cancel()
     if (grip || event.pointerType === 'touch' || event.button) return
     ignoring = false
     grip = take(key, mode, event)
