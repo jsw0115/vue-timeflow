@@ -84,7 +84,7 @@ export const ICONS = {
 export const NAV_ICONS = {
   '/': 'home', '/more': 'menu', '/notifications': 'bell', '/calendar': 'calendar', '/dday': 'flag', '/mentions': 'at',
   '/career': 'briefcase', '/career/activities': 'pen', '/career/applications': 'mail',
-  '/planner': 'timeline', '/planner/templates': 'layers', '/planner/canvas': 'board', '/focus': 'target', '/focus/together': 'users',
+  '/planner': 'timeline', '/planner/templates': 'layers', '/planner/canvas': 'board', '/focus': 'target',
   '/events': 'clock', '/events/dday': 'flag', '/events/templates': 'layers', '/tasks': 'check', '/routines': 'repeat', '/routines/history': 'history',
   '/diary': 'book', '/diary/summary': 'doc', '/memos': 'note', '/tags': 'hash', '/my-posts': 'list', '/money': 'wallet',
   '/stats': 'bars', '/stats/daily': 'pulse', '/stats/category': 'pie', '/stats/compare': 'compare', '/stats/godlife': 'star', '/insight': 'sparkle',

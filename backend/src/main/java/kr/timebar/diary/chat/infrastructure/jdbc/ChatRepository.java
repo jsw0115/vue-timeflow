@@ -34,6 +34,12 @@ public class ChatRepository {
         jdbc.update("INSERT INTO chat_user(user_id,nickname) VALUES (?,?) ON DUPLICATE KEY UPDATE nickname=?,updated_at=UTC_TIMESTAMP(6)",
                 person.id(), person.nickname(), person.nickname());
     }
+    /** 같이 하기: 지금 구성원과 들어온 시각. 나갔다 다시 들어오면 시각이 바뀐다. */
+    public record Membership(String userId, Instant joinedAt) {}
+    public List<Membership> memberships(String room) {
+        return jdbc.query("SELECT user_id,joined_at FROM chat_member WHERE room_id=? AND left_at IS NULL",
+                (rs, i) -> new Membership(rs.getString("user_id"), instant(rs, "joined_at")), room);
+    }
     public boolean isMember(String room, String user) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM chat_member WHERE room_id=? AND user_id=? AND left_at IS NULL)", Boolean.class, room, user));
     }

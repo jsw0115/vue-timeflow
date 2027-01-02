@@ -261,16 +261,11 @@ a.screen-card:hover{border-color:var(--color-foreground);transform:translateY(-1
 @media(max-width:1199.98px){.admin-metrics{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:839.98px){.admin-metrics{grid-template-columns:1fr}}
 
-/* 화면 공유 · 같이 집중 */
+/* 화면 녹화 미리 보기 */
 .share-preview{width:100%;aspect-ratio:16/9;border-radius:var(--radius-md);background:var(--color-foreground);object-fit:contain;display:block}
 .share-meta{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:0.8125rem}
 .share-meta b{font-size:0.875rem;font-weight:600}
 .share-timer{font-variant-numeric:tabular-nums;color:var(--color-muted)}
-.cofocus-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--space-xl)}
-.cofocus-tile{padding:12px}
-.cofocus-placeholder{width:100%;aspect-ratio:16/9;border-radius:var(--radius-md);background:var(--color-surface);border:1px dashed var(--color-hairline);display:grid;place-items:center;color:var(--color-muted);font-size:0.8125rem;text-align:center;padding:10px}
-@media(max-width:1199.98px){.cofocus-grid{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:839.98px){.cofocus-grid{grid-template-columns:1fr}}
 
 /* 칸반 패턴 */
 .kanban{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}

@@ -4,7 +4,7 @@
 
 ## 배포 조건
 
-아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
+아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관, 같이 하기)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
 
 ## 바꾸는 문장
 
@@ -41,6 +41,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 > 2단계 인증을 켜거나 끌 때, 인증 앱을 바꾸거나 복구 코드를 다시 받을 때, 코드를 여러 번 틀려 막힐 때, 관리자가 2단계 인증을 초기화할 때: 그 일의 종류, 계정 번호(초기화는 처리한 관리자의 계정 번호 포함), 시각(운영 기록)
 
 > When you turn two-factor authentication on or off, change the authenticator app, get new recovery codes, or are blocked after repeated wrong codes, and when an administrator resets your two-factor authentication: the kind of event, your account number (for a reset, also the account number of the administrator), and the time (operation records)
+
+더함
+
+> 같이 하기에 참여할 때: 참여한 채팅방, 화면에 보일 타이머 기록 번호, 그 방에 들어온 시각. 참여를 끝내거나 참여한 지 12시간이 지나면 지웁니다. 방별 참여자 목록의 계정 번호는 아무도 그 방의 목록을 읽지 않으면 최대 24시간 가까이 남을 수 있습니다.
+
+> When you join Focus together: the chat room you joined, the ID of the timer record to show, and the time you became a member of that chat room. Deleted when you leave, or 12 hours after joining. Your account number in a room's participant list can remain for up to nearly 24 hours if no one reads that room's list.
 
 ### 2. 개인정보의 수집 및 이용 목적
 
@@ -92,6 +98,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > Bug report screenshots can be viewed only by operations administrators and super administrators, and each view is logged.
 
+더함
+
+> 채팅방에서 '같이 하기'에 참여하면 그 방 구성원에게 닉네임, 집중·쉼 상태, 기록한 시간이 보입니다. 타이머 제목과 기록 내용, 화면과 영상은 보이지 않습니다. 어느 한쪽이라도 차단하면 서로 보이지 않습니다. 앱을 닫아도 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 계속 보입니다. 그 뒤에는 숨겨지지만 참여는 남아 있습니다. 참여한 지 12시간 안에 집중 화면에서 타이머를 시작하거나, 다른 화면에서 시작한 타이머가 있는 채로 집중 화면을 열거나 돌아오면 다시 보입니다. 참여한 지 12시간이 지나거나 '참여 끝내기'를 누르면 사라집니다.
+
+> When you join Focus together in a chat room, its members can see your nickname, whether you are focusing or resting, and recorded time. Your timer title, record contents, screen and video are not shown. People are hidden from each other if either of them has blocked the other. Even if you close the app, you stay visible while your timer runs or is paused and for 15 minutes after it ends. After that you are hidden but still joined. Within 12 hours of joining, you appear again if you start a timer on the Focus screen, or open or return to the Focus screen while a timer started elsewhere is active. You disappear 12 hours after joining or when you choose Leave.
+
 ### 6. 이용자의 기기에 저장하는 정보
 
 v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더한다.
@@ -120,9 +132,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 개정 이력 맨 앞에 더함
 
-> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간 추가
+> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 같이 하기에서 다루는 정보와 보이는 범위 추가
 
-> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, and the retention period of the login cookie
+> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, and information handled and shown in Focus together
 
 ## 시행일에 고칠 곳
 
