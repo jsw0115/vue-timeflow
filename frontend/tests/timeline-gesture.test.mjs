@@ -355,6 +355,8 @@ test('자정 너머로 옮긴 일정은 되돌리는 동안에도 저장 중으�
   }
   const shown = () => [{ ...row, sourceId: 5, occurrenceKey: '5:' + row.startDate, date: row.startDate + ' ' + row.startTime }]
   dayBoundary.state.startHour = 4
+  // 브라우저처럼 포커스를 쥔 블록이 새 키로 바뀌면 포커스가 body로 풀리게 한다
+  document.body = {}
   try {
     await eventStore.reload()
     const s = await timeline({ blocks: [], events: shown() })
