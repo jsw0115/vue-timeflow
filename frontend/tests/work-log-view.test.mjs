@@ -947,6 +947,18 @@ test('지우는 중에 나가려 했는데 지워지면 사라질 글이 없어 
   assert.deepEqual([await t.leaving, t.asked.length, t.db.has(TODAY)], [true, 1, false])
 })
 
+test('일일 보고 단추는 저장한 적 없는 날에도 있고, 적은 작업이 없으면 까닭과 함께 막는다. 글은 적고 있는 내용으로 만든다', async () => {
+  const t = await opened()
+  const button = async () => (await render('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value }))
+    .match(/<button[^>]*worklog-daily-open[^>]*>[\s\S]*?<\/button>/)[0]
+  assert.match(await button(), /aria-disabled="true"[\s\S]*적은 작업이 없어요/)
+  const id = t.editor.addItem()
+  assert.match(await button(), /aria-disabled="true"/, '제목을 적기 전에는 만들 글이 없다')
+  Object.assign(t.editor.draft.items.find((row) => row.id === id), { projectId: 'p1', title: ' 새 화면 ', detail: '세부\n\n' })
+  assert.doesNotMatch(await button(), /aria-disabled/)
+  assert.deepEqual(t.editor.current.items.map((row) => [row.projectName, row.title, row.details]), [['A프로젝트', '새 화면', ['세부']]])
+})
+
 // 앱인지는 모듈을 불러올 때 정해져 불러오는 서버를 새로 띄운다. 파일 끝에 둔다
 test('항목을 더하면 웹은 새 항목의 프로젝트 칸에, 앱은 고르는 창이 저절로 열리지 않게 새 항목 묶음에 초점을 둔다', async () => {
   for (const app of [false, true]) {

@@ -555,6 +555,8 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   onScopeDispose(() => { view++; loads++; account++ })
 
   return reactive({
+    // current는 적고 있는 내용을 보낼 모양으로 만든 것이다(일일 보고가 쓴다)
+    current: log,
     month, date, status, stale, base, draft, dirty, saving, conflict, history, leaving, leaveError, removeError, removing, missed,
     day, cells, worked, featureProjects, errors, compareRows,
     missingYears: computed(() => summary.value?.missingHolidayYears ?? []),

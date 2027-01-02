@@ -6,6 +6,7 @@ import SaveStatus from '../SaveStatus.vue'
 import ConflictCompare from '../ConflictCompare.vue'
 import WorkLogItem from './WorkLogItem.vue'
 import WorkLogHistory from './WorkLogHistory.vue'
+import DailyReport from '../workreport/DailyReport.vue'
 import { LEAVE_TYPES, LIMITS } from './logEditor.mjs'
 import { rescueFocus } from '../../features/career/portfolioBundles.mjs'
 import { mdText } from '../../features/work/workSummary.mjs'
@@ -16,8 +17,9 @@ import { bodyLocale, tr } from '../../store/locale'
 const props = defineProps({ log: { type: Object, required: true }, projects: { type: Array, required: true } })
 const KIND_TEXT = { work: '근무', half: '반차', leave: '연차', off: '휴무', holiday: '휴일', weekend: '주말' }
 const id = useId(), root = ref(null), heading = ref(null)
-const leaveOpen = ref(false), leaveType = ref('연차'), half = ref('오전')
-watch(() => props.log.date, () => { leaveOpen.value = false })
+const leaveOpen = ref(false), leaveType = ref('연차'), half = ref('오전'), dailyOpen = ref(false)
+watch(() => props.log.date, () => { leaveOpen.value = false; dailyOpen.value = false })
+const written = computed(() => props.log.draft.items.some((item) => item.title.trim()))
 
 const title = computed(() => formatDate(new Date(props.log.date + 'T12:00:00'), bodyLocale.value, { month: 'long', day: 'numeric', weekday: 'short' }))
 const kind = computed(() => (props.log.day.kind === 'holiday' && props.log.holidayName(props.log.date)) || KIND_TEXT[props.log.day.kind])
@@ -106,6 +108,7 @@ async function putLeave() {
     </fieldset>
     <div class="worklog-actions">
       <TbButton v-if="log.base" class="worklog-history-open" variant="ghost" icon="history" :aria-expanded="log.history ? 'true' : 'false'" @click="log.history ? closeHistory() : log.openHistory()">{{ tr('이전 내용') }}</TbButton>
+      <TbButton class="worklog-daily-open" variant="ghost" :disabled="!written" :disabled-reason="tr('적은 작업이 없어요')" @click="dailyOpen = true">{{ tr('일일 보고') }}</TbButton>
       <TbButton v-if="log.base" variant="ghost" icon="trash" :loading="log.removing" :disabled="log.saving.state.status === 'saving'" :disabled-reason="tr('저장이 끝나면 지울 수 있어요.')" @click="remove">{{ log.removing ? tr('지우는 중') : tr('업무일지 지우기') }}</TbButton>
       <TbButton class="worklog-save" variant="primary" :loading="log.saving.state.status === 'saving'" :disabled="log.removing || !log.dirty || !!log.conflict" :disabled-reason="log.removing ? tr('지우기가 끝나면 저장할 수 있어요.') : log.conflict ? tr('위에서 남길 내용을 먼저 골라 주세요.') : tr('바뀐 내용이 없어요.')" @click="save">{{ tr('저장') }}</TbButton>
     </div>
@@ -113,6 +116,7 @@ async function putLeave() {
     <SaveStatus v-if="!log.removing" :state="log.saving.state" @retry="save" />
     <p v-if="log.removeError" class="input-field-help" data-state="error" role="alert">{{ tr(log.removeError) }}</p>
     <WorkLogHistory v-if="log.history" :log="log" @close="closeHistory" @restore="restore" />
+    <DailyReport v-if="dailyOpen" :log="log" @close="dailyOpen = false" />
   </section>
 </template>
 

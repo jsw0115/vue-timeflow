@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildDay, buildRequest, capacities, decodeText, mergeDay, parseImport, ranges } from '../src/features/work/importText.mjs'
 import { toDraft, toLog } from '../src/components/worklog/logEditor.mjs'
+import { DAILY_TEMPLATE, DEFAULT_TEMPLATE, renderDaily } from '../src/features/work/weeklyReport.mjs'
+import { itemKey } from '../src/features/work/importText.mjs'
+import { summarize } from '../src/features/work/workSummary.mjs'
 
 const opts = { year: 2027, today: '2027-05-01' }
 const parse = (text, extra) => parseImport(text, { ...opts, ...extra })
@@ -348,4 +351,74 @@ test('출퇴근 시각을 적지 않은 날은 빈 시각 칸 없이 보낸다',
   const [day] = buildRequest([{ date: '2026-12-14', existing: null, log }]).body.days
   for (const sent of [day.log, toLog(toDraft(null, '2026-12-14'))]) assert.deepEqual(['startTime', 'endTime'].filter((key) => key in sent), [])
   assert.equal(toLog(toDraft({ startTime: '09:00', items: [] }, '2026-12-14')).startTime, '09:00')
+})
+
+const REPORT_DAY = '2027-03-17'
+const work = (over) => ({ id: 'd' + ++ids, projectId: 'p-A', projectName: 'A프로젝트', sub: '', title: '', details: [], status: 'done', excluded: false, ...over })
+const dayOf = (log, extra) => summarize({ from: log.date, to: log.date, today: opts.today, logs: [log], leaves: [], holidays: [], ...extra }).days[0]
+const daily = (items, { shares = [], extra, ...over } = {}) => {
+  const log = { date: REPORT_DAY, items, shares }
+  return renderDaily({ name: '홍길동', log, day: dayOf(log, extra), ...over })
+}
+
+test('일일 보고 기본 양식: 머리·연차·공수·작업·예정', () => {
+  assert.equal(DAILY_TEMPLATE.item, DEFAULT_TEMPLATE.item)
+  const { text, removedLines } = daily([
+    work({ title: '검색 화면', details: ['빈 결과 안내'] }),
+    work({ title: '다음 화면', status: 'planned' }),
+  ], { extra: { leaves: [{ type: '반차', startDate: REPORT_DAY, owner: '나' }] } })
+  assert.equal(text, '[ 업무보고 2027.03.17 ] 홍길동\n연차 : 03.17(반차)\n공수 : A프로젝트 0.5\n\n[A프로젝트]\n - 검색 화면\n   . 빈 결과 안내\n\n<예정>\n[A프로젝트]\n - 다음 화면')
+  assert.equal(removedLines, 0)
+})
+
+test('보고 제외 항목과 비밀번호로 보이는 줄은 한 일과 예정 모두에서 뺀다', () => {
+  const { text, removedLines } = daily([
+    work({ title: '화면', details: ['비번 abc123!'] }),
+    work({ title: '비밀번호: qwer12!@', details: ['딸린 줄'] }),
+    work({ title: '예정 화면', status: 'planned', sub: 'pw: qwer12!', details: ['password=zxcv99!'] }),
+    work({ title: '빼 둔 일', excluded: true }),
+    work({ title: '빼 둔 예정', excluded: true, status: 'planned' }),
+  ])
+  assert.doesNotMatch(text, /abc123|qwer12|zxcv99|딸린 줄|빼 둔/)
+  assert.match(text, / - 화면\n\n<예정>\n\[A프로젝트\]\n - 예정 화면/)
+  assert.equal(removedLines, 5)
+})
+
+test('나누기가 필요한 날은 공수 줄을 넣지 않고, 일부만 나눴으면 적은 값만 넣는다', () => {
+  const items = [work({ title: '가' }), work({ projectId: 'p-B', projectName: 'B프로젝트', title: '나' })]
+  assert.doesNotMatch(daily(items).text, /공수|미확인|비율/)
+  assert.match(daily(items, { shares: [{ projectId: 'p-B', md: 0.25 }] }).text, /공수 : B프로젝트 0\.25\n/)
+})
+
+test('제목을 적기 전의 항목은 넣지 않고, 프로젝트를 고르기 전의 항목은 남의 프로젝트 아래에 두지 않는다', () => {
+  const { text } = daily([
+    work({ title: '가' }),
+    work({ title: '  ', details: ['제목 없는 세부'] }),
+    work({ projectId: '', projectName: '', title: '고르기 전' }),
+  ])
+  assert.doesNotMatch(text, /제목 없는 세부/)
+  assert.ok(text.indexOf(' - 고르기 전') < text.indexOf('[A프로젝트]'))
+})
+
+test('일일 보고를 다시 가져오면 프로젝트·하위·제목·세부가 같다(진행 중은 완료가 된다)', () => {
+  const b = { projectId: 'p-B', projectName: 'B프로젝트' }
+  const items = [
+    work({ sub: '설정', title: '알림 항목', details: ['.env 정리', '- 값'] }),
+    work({ title: '검색 화면', status: 'doing', details: ['빈 결과 안내'] }),
+    work({ title: '검색 화면', status: 'planned', details: ['정렬'] }),
+    work({ ...b, title: '점검' }),
+    work({ ...b, sub: '배치', title: '일정', status: 'planned' }),
+    work({ ...b, title: '다음 점검', status: 'planned' }),
+  ]
+  const { text } = daily(items)
+  const read = parse(text)
+  assert.deepEqual([read.days.map((day) => day.date), read.skipped], [[REPORT_DAY], []])
+  const back = build(read.days[0])
+  const shape = (list) => list.map((item) => JSON.stringify([itemKey(item), item.status, item.details])).sort()
+  assert.deepEqual(shape(back.log.items), shape(items.map((item) => ({ ...item, status: item.status === 'doing' ? 'done' : item.status }))))
+  assert.deepEqual([back.log.shares, back.secretCount, back.mismatch], [[], 0, false])
+})
+
+test('고친 일일 양식을 쓴다', () => {
+  assert.equal(daily([work({ title: '가' })], { template: { ...DAILY_TEMPLATE, body: '{이름} {작업}', project: '', item: '* {작업}' } }).text, '홍길동 * 가')
 })

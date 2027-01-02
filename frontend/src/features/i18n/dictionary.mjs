@@ -5051,6 +5051,17 @@ export const EN = {
   "겹친 날 모두 합치기": "Merge all overlapping days",
   "가져오는 중…": "Importing…",
   "{n}일 가져오기": "Import {n} days",
+  "일일 보고": "Daily report",
+  "일일 보고 양식": "Daily report template",
+  "일일 보고 글": "Daily report text",
+  "양식 고치기": "Edit template",
+  "적은 작업이 없어요": "No tasks written yet",
+  "저장하기 전의 내용으로 만들었어요.": "Made from content you haven't saved yet.",
+  "프로젝트가 둘 이상이라 공수 줄을 뺐어요. 업무일지에서 공수를 나누면 들어가요.": "The effort line is left out because there are two or more projects. Split the effort in the work log to include it.",
+  "완료나 진행 중인 작업이 없어 공수 줄을 뺐어요.": "The effort line is left out because there is no done or in-progress task.",
+  "비밀번호로 보이는 줄 {n}개를 뺐어요. 복사하기 전에 글을 읽어 주세요.": "Removed {n} lines that look like passwords. Read the text before copying.",
+  "일일 보고 양식을 불러오지 못했어요": "Couldn't load the daily report template",
+  "일일 보고 양식을 불러오는 중이에요": "Loading the daily report template",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */
