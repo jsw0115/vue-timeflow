@@ -5,6 +5,7 @@ import { ticketDetails, createSupportAdminClient } from '../src/features/admin/t
 import { describeAudit } from '../src/features/admin/auditLog.mjs'
 import { load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
 
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]), JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0])
 const originalFetch = globalThis.fetch, originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL
 let session, calls, status, revoked
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
@@ -14,7 +15,7 @@ before(async () => {
   globalThis.fetch = async (url) => {
     const path = new URL(url, 'http://x').pathname
     calls.push(path)
-    if (path.includes('/screenshots/')) return status === 200 ? new Response(new Blob(['x'], { type: 'image/png' })) : new Response('{}', { status })
+    if (path.includes('/screenshots/')) return status === 200 ? new Response(PNG) : new Response('{}', { status })
     return new Response(JSON.stringify({ success: true, data: [] }))
   }
   URL.createObjectURL = () => `blob:${calls.length}`
@@ -31,7 +32,7 @@ test('함께 온 정보는 있는 값만 이름을 붙여 돌려준다', () => {
 })
 
 test('스크린샷은 파일로만 받고 실패는 상태 코드를 담아 던진다', async () => {
-  const client = createSupportAdminClient({ request: null, fetcher: async (path) => (path.endsWith('/a%2Fb') ? new Response('x') : new Response('{}', { status: 404 })) })
+  const client = createSupportAdminClient({ request: null, fetcher: async (path) => (path.endsWith('/a%2Fb') ? new Response(PNG) : new Response('{}', { status: 404 })) })
   assert.ok((await client.screenshot('a/b')) instanceof Blob)
   await assert.rejects(client.screenshot('gone'), (error) => error.status === 404)
 })
@@ -71,4 +72,13 @@ test('지워진 파일과 받기 실패를 구분하고, 받는 사이 닫으면
   vm.closeShot()
   await pending
   assert.equal(vm.viewing, null)
+})
+
+test('형식 정보 없이 온 스크린샷은 앞 바이트로 PNG와 JPEG를 가려 붙이고, 둘 다 아니면 받기 실패다', async () => {
+  const give = (bytes) => createSupportAdminClient({ request: null, fetcher: async () => new Response(bytes) }).screenshot('f1')
+  for (const [bytes, type] of [[PNG, 'image/png'], [JPEG, 'image/jpeg']]) {
+    const blob = await give(bytes)
+    assert.deepEqual([blob.type, new Uint8Array(await blob.arrayBuffer())], [type, bytes])
+  }
+  for (const bytes of ['<svg xmlns="http://www.w3.org/2000/svg"/>', '', 'GIF89a']) await assert.rejects(give(bytes), (error) => error.status === undefined)
 })
