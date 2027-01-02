@@ -41,7 +41,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 한 트랜잭션이 계정 행을 바꾸고 커밋을 미루는 사이에 다른 요청을 시작한다.
@@ -80,7 +82,9 @@ class AccountRowConcurrencyTest {
             return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class));
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings) {
-            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), new kr.timebar.diary.security.AdminTwoFactorProperties(), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class), mock(AuthService.class), mock(LoginSessionStore.class), mock(AccountRecoveryStore.class));
+            var recovery = mock(AccountRecoveryStore.class); // 역할 바꾸기가 남은 임시 비밀번호를 본다
+            when(recovery.find(any())).thenReturn(new AccountRecoveryStore.Row(false, null, false, null, null));
+            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), new kr.timebar.diary.security.AdminTwoFactorProperties(), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class), mock(AuthService.class), mock(LoginSessionStore.class), recovery);
         }
     }
 
