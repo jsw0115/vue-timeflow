@@ -93,7 +93,7 @@ export const NAV_ICONS = {
   '/address': 'contacts', '/chat': 'message', '/community': 'globe', '/community/new': 'plusSquare', '/community/ranking': 'trophy', '/community/challenge': 'medal',
   '/mentors': 'users',
   '/sync': 'sync',
-  '/admin': 'user', '/admin/cs': 'message', '/admin/billing': 'wallet', '/admin/moderation': 'ban', '/admin/mentor-review': 'success', '/admin/content': 'grid', '/admin/notices': 'bell',
+  '/admin': 'home', '/admin/users': 'user', '/admin/cs': 'message', '/admin/billing': 'wallet', '/admin/posts': 'list', '/admin/moderation': 'ban', '/admin/mentor-review': 'success', '/admin/content': 'grid', '/admin/notices': 'bell',
   '/admin/stats': 'bars', '/admin/logs': 'pulse', '/admin/audit': 'history', '/admin/settings': 'sliders', '/sitemap': 'grid',
 }
 

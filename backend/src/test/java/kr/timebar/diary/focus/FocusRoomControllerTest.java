@@ -16,6 +16,7 @@ import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.security.JwtProperties;
 import kr.timebar.diary.security.JwtTokenProvider;
 import kr.timebar.diary.security.SecurityConfig;
+import kr.timebar.diary.operations.SanctionGate;
 import kr.timebar.diary.social.SocialService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -218,6 +219,7 @@ class FocusRoomControllerTest {
                 .withBean(UserRepository.class, () -> mock(UserRepository.class))
                 .withBean(SocialService.class, () -> mock(SocialService.class))
                 .withBean(FeatureStore.class, () -> mock(FeatureStore.class))
+                .withBean(SanctionGate.class, () -> mock(SanctionGate.class))
                 .run(context -> {
                     assertNull(context.getStartupFailure());
                     assertNotNull(context.getBean(FocusRoomService.class));

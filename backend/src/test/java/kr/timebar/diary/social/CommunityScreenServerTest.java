@@ -64,6 +64,8 @@ class CommunityScreenServerTest {
         assertEquals("함께 달리고 싶어요", requests.get(0).get("message"));
         social.removeMember(applicant, FeatureType.COMMUNITY, c, applicant);
         assertTrue(social.members(owner, FeatureType.COMMUNITY, c, true).isEmpty());
+        // 남긴 말은 방장이 보는 대기 목록에서만 준다
+        for (var row : social.members(owner, FeatureType.COMMUNITY, c, false)) assertFalse(row.containsKey("message"));
         assertEquals("NONE", social.space(applicant, FeatureType.COMMUNITY, c).get("membership"));
     }
 
@@ -91,7 +93,7 @@ class CommunityScreenServerTest {
         var order = store.all(c, FeatureType.POST).stream().map(row -> row.get("id").toString()).toList();
         var sql = mock(JdbcTemplate.class, delegatesTo(jdbc));
         var records = mock(FeatureStore.class, delegatesTo(store));
-        var service = new SocialService(records, sql, users, events, days);
+        var service = new SocialService(records, sql, users, events, days, mock(kr.timebar.diary.operations.SanctionGate.class));
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(applicant, "a@example.test", "USER"), null, List.of()));
         var mvc = MockMvcBuilders.standaloneSetup(new CommunityController(service, challenges)).setControllerAdvice(new ApiExceptionHandler()).build();
 

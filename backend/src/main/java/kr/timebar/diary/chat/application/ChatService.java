@@ -25,7 +25,7 @@ public class ChatService {
         active(user);
         if(query==null||query.isBlank()||query.length()>100 || before!=null && !before.matches("[0-9A-HJKMNP-TV-Z]{26}")) throw new ApiException(ErrorCode.VALIDATION_FAILED);
         if(room!=null) repo.requireMember(room,user);
-        return repo.search(user,ChatSearch.normalize(query.strip()),room,before,limit(size));
+        return repo.search(user,ChatSearch.normalize(query.strip()),room,before,limit(size),identity.blockedWith(user));
     }
     @Transactional(readOnly=true) public List<Person> visiblePeople(String user,List<String> ids) {
         active(user);
@@ -52,23 +52,24 @@ public class ChatService {
         String direct = "DM".equals(kind) ? String.join(":",ids) : null;
         if (direct!=null) {
             var existing=repo.jdbc().queryForList("SELECT id FROM chat_room WHERE direct_key=?",String.class,direct);
-            if (!existing.isEmpty()) return repo.room(existing.get(0),user);
+            if (!existing.isEmpty()) return repo.room(existing.get(0),user,identity.blockedWith(user));
         }
         String id=UlidGenerator.newUlid();
         repo.jdbc().update("INSERT INTO chat_room(id,kind,name,owner_id,direct_key) VALUES (?,?,?,?,?)",id,kind,"GROUP".equals(kind)?name.strip():null,user,direct);
         for (var member : ids) repo.jdbc().update("INSERT INTO chat_member(room_id,user_id) VALUES (?,?)",id,member);
         repo.signal(id,"ROOM");
-        return repo.room(id,user);
+        return repo.room(id,user,identity.blockedWith(user));
     }
     @Transactional(readOnly=true) public Page<Room> rooms(String user,String before,int limit) {
         active(user);
         int size=limit(limit);
         var ids=repo.roomIds(user,before,size+1);
         boolean more=ids.size()>size;
+        var hidden=identity.blockedWith(user);
         var page=ids.subList(0,Math.min(size,ids.size()));
-        return new Page<>(page.stream().map(id->repo.room(id,user)).toList(),more?page.get(page.size()-1):null,more);
+        return new Page<>(page.stream().map(id->repo.room(id,user,hidden)).toList(),more?page.get(page.size()-1):null,more);
     }
-    @Transactional(readOnly=true) public Room room(String user,String id) { active(user); return repo.room(id,user); }
+    @Transactional(readOnly=true) public Room room(String user,String id) { active(user); return repo.room(id,user,identity.blockedWith(user)); }
     /** 신고하려는 메시지. 지금 참여한 대화에서 다른 사람이 보낸 것만 돌려준다. */
     @Transactional(readOnly=true) public Message received(String user,String room,String message) {
         active(user); repo.requireMember(room,user);
@@ -78,7 +79,7 @@ public class ChatService {
         active(user); repo.requireMember(room,user);
         if (before!=null && after!=null || before!=null && before<1 || after!=null && after<0) throw new ApiException(ErrorCode.VALIDATION_FAILED);
         int size=limit(limit);
-        var rows=repo.messages(room,before,after,size+1,tag==null?null:ChatTags.normalize(tag));
+        var rows=repo.messages(room,before,after,size+1,tag==null?null:ChatTags.normalize(tag),identity.blockedWith(user));
         boolean more=rows.size()>size;
         var page=rows.subList(0,Math.min(size,rows.size()));
         String cursor=more?page.get(page.size()-1).sequence():null;
@@ -103,6 +104,7 @@ public class ChatService {
         // 개인 대화는 어느 쪽이든 차단하면 새 메시지를 받지 않는다. 같은 요청 ID의 재시도는 위에서 처음 결과를 돌려준다
         if("DM".equals(locked.get("kind"))) for(String member:Objects.toString(locked.get("direct_key"),"").split(":"))
             if(!member.isEmpty()&&!member.equals(user)&&identity.blocked(user,member)) throw new ApiException(ErrorCode.FORBIDDEN,"이 대화에는 더 이상 메시지를 보낼 수 없습니다.");
+        if(locked.get("community_id")!=null) identity.requireCommunityWritable(user);
         for(String member:mentions) { identity.requireActive(member);repo.requireMember(room,member); }
         BlockedWords.check(body);
         var tags=ChatTags.extract(body);
@@ -154,7 +156,7 @@ public class ChatService {
             room=repo.createCommunityRoom(id,roomName(communities.title(communityId).orElse("")),user,communityId)?id:repo.communityRoom(communityId).orElseThrow();
         }
         syncRoom(room,communityId);
-        return repo.room(room,user);
+        return repo.room(room,user,identity.blockedWith(user));
     }
     /** 커뮤니티 회원이 바뀌면 이미 있는 채팅방만 맞춘다. 커뮤니티가 지워졌으면 모두 내보낸다. */
     @Transactional public void syncCommunity(String communityId) { repo.communityRoom(communityId).ifPresent(room -> syncRoom(room,communityId)); }
@@ -182,13 +184,13 @@ public class ChatService {
         return requested;
     }
     @Transactional(readOnly=true) public Page<InboxItem> mentions(String user,String before,boolean unread,int limit) {
-        active(user);return repo.inbox(user,before,unread,null,limit(limit),true);
+        active(user);return repo.inbox(user,before,unread,null,limit(limit),true,identity.blockedWith(user));
     }
     @Transactional(readOnly=true) public Page<InboxItem> tagged(String user,String tag,String before,int limit) {
-        active(user);return repo.inbox(user,before,false,ChatTags.normalize(tag),limit(limit),false);
+        active(user);return repo.inbox(user,before,false,ChatTags.normalize(tag),limit(limit),false,identity.blockedWith(user));
     }
     @Transactional(readOnly=true) public Page<TagCount> tags(String user,String after,int limit) {
-        active(user);return repo.tags(user,after,limit(limit));
+        active(user);return repo.tags(user,after,limit(limit),identity.blockedWith(user));
     }
     @Transactional public void readMention(String user,String messageId) {
         active(user);

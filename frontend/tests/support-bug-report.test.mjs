@@ -1,6 +1,7 @@
 // 버그 제보에 함께 보내는 정보와 스크린샷의 준비·전송·화면 상태를 검사한다.
 import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { EN } from '../src/features/i18n/dictionary.mjs'
 import { bugInfo, createSupportClient } from '../src/features/support/tickets.mjs'
 import { MAX_BYTES, MAX_SCREENSHOTS, fitSize, prepareScreenshot } from '../src/features/support/screenshots.mjs'
 import { load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
@@ -139,6 +140,18 @@ test('준비 중과 보내는 중에는 보낼 수 없고, 실패해도 제목·
     assert.deepEqual([vm.send.state, vm.send.message], ['failed', message], String(status))
     assert.deepEqual([vm.draft.title, vm.draft.body, vm.shots.length], ['제목', '내용', 2])
   }
+})
+
+test('하루 문의 한도에 닿으면 그림이 있든 없든 문의 한도를 알리고 쓴 내용을 둔다', async () => {
+  const limit = '문의는 24시간에 20건까지 보낼 수 있어요. 쓴 내용은 그대로 두었으니 나중에 다시 보내 주세요.'
+  for (const shots of [0, 1]) {
+    const { vm } = await open()
+    attach(vm, shots)
+    reply = (method) => (method === 'POST' ? new Response(JSON.stringify({ success: false, message: '문의는 24시간에 20건까지 보낼 수 있어요. 나중에 다시 보내 주세요.' }), { status: 429 }) : undefined)
+    await vm.submit()
+    assert.deepEqual([vm.send.message, vm.draft.title, vm.shots.length], [limit, '제목', shots])
+  }
+  assert.ok(limit in EN)
 })
 
 test('비로그인에는 양식이 없다', async () => {

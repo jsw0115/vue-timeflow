@@ -102,3 +102,17 @@ H2 테스트(`MentorTipTest`)와 2026-12-29 빈 격리 MySQL 8.4의 전체 마�
 `V23__login_session.sql`은 새 표 `login_session(user_id, family_id, client, platform, created_utc, last_seen_utc)`를 만든다(DEC-273). 기존 표는 바꾸지 않고 FK와 보조 색인을 두지 않는다. `family_id`는 `refresh_token.device_id`이고, 정리 작업이 두 표를 함께 읽으므로 정렬 규칙을 `refresh_token`과 같은 `utf8mb4_unicode_ci`로 적는다. 시각은 UTC `DATETIME(6)`이다. 주소와 User-Agent 원문은 저장하지 않는다. `LoginSessionStore`가 `JdbcTemplate`으로 다룬다.
 
 H2 테스트(`LoginSessionStoreTest`, `LoginSessionHttpTest`)와 2027-01-01 일회용 격리 MySQL 8.4.13에서 확인했다(V22까지 적용하고 계정과 토큰을 넣은 뒤 V23 적용, 로그인·갱신·2단계 인증 등록과 확인, 로그인·갱신과 등록이 겹칠 때, 정리 작업의 조회). 개발·운영 DB에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
+
+## 선배 신고 V24
+
+`V24__mentor_temp_hide.sql`은 `mentor_post`·`mentor_reply`에 `hidden_at DATETIME(6) NULL`을 더한다. 신고된 글·답글을 운영자가 가린 때(UTC)다. 30일 동안 쓴 사람에게만 보이고, 만료는 읽을 때 정해 따로 푸는 작업이 없다. 30일이 지나도 값은 남아 다시 가릴 수 없고, 문제없음이나 경고로 마치면 비운다.
+
+같은 파일이 `mentor_report`에 `reported_title VARCHAR(100) NULL`, `reported_body VARCHAR(5000) NULL`을 더한다. 글·답글 신고를 받은 때의 제목(글만)과 본문이다. 프로필 신고와 V24 전에 받은 신고는 비어 있다. 신고 처리를 마칠 때와 글쓴이의 계정 자료를 지울 때 비운다. 커뮤니티 신고는 같은 내용을 `feature_record`의 `MODERATION` 기록(`reportedTitle`, `reportedBody`, `reportedAuthorId`)에 둔다.
+
+H2 테스트(`MentorTempHideTest`, `MentorReportTest`, `MentorDeletionTest`)에서 확인했다. 2027-01-02에 임시 MySQL 8.4.13에서도 이 SQL을 적용해 같은 시험을 돌렸다(H2의 대소문자 구분에 기대는 3개는 대상이 아니다). Flyway로 적용하는 것은 아직 확인하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
+
+## 커뮤니티 제재 V25
+
+`V25__community_sanction.sql`은 새 표 `community_sanction`을 만든다(DEC-278). 경고(`WARN`), 기간 정지(`SUSPEND`, `ends_at` 있음), 영구 정지(`BAN`)를 계정마다 쌓고, 해제하면 `lifted_at`과 사유를 적는다. 적용 중인지는 읽을 때 정하며 만료를 처리하는 작업은 없다. 기존 표는 바꾸지 않고 FK를 두지 않는다. 시각은 UTC `DATETIME(6)`이다. `users`와는 정렬 규칙이 달라 조인하지 않는다. 계정을 지울 때 `AccountPurge`가 그 계정의 행을 함께 지운다.
+
+H2 테스트(`SanctionFlowTest`, `AccountRowConcurrencyTest`, `WithdrawalHttpTest`)에서 확인했다. 개발·운영 DB에는 적용하지 않았다. 운영 적용 조건은 V7과 같다.

@@ -6,14 +6,14 @@ import { AUDIT_ACTIONS, auditCsv, createAuditClient, csvCell, describeAudit } fr
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
 test('화면 동작 이름은 서버가 실제로 남기는 감사 코드와 같다', () => {
-  const service = ['AdminService', 'AdminTwoFactorService', 'TwoFactorCodes', 'UserTwoFactorService'].map((name) => readFileSync(new URL(`../../backend/src/main/java/kr/timebar/diary/operations/${name}.java`, import.meta.url), 'utf8')).join('\n')
+  const service = ['AdminService', 'AdminPostService', 'SanctionAdminService', 'AdminTwoFactorService', 'TwoFactorCodes', 'UserTwoFactorService'].map((name) => readFileSync(new URL(`../../backend/src/main/java/kr/timebar/diary/operations/${name}.java`, import.meta.url), 'utf8')).join('\n')
   const fixed = [...service.matchAll(/audit\("([A-Z_]+)"/g)].map((m) => m[1])
   // create/update/delete는 공지·콘텐츠 종류에 _CREATE·_UPDATE·_DELETE를 붙여 남긴다(AdminController가 부르는 종류만)
   const typed = ['NOTICE', 'CONTENT'].flatMap((type) => ['CREATE', 'UPDATE', 'DELETE'].map((verb) => `${type}_${verb}`))
   // 선배 심사는 승인·반려를 한 호출에서 골라 남겨, 따옴표 안의 코드를 모두 읽는다
   const review = ['MentorReviewService', 'MentorReportService'].map((name) => readFileSync(new URL(`../../backend/src/main/java/kr/timebar/diary/mentor/${name}.java`, import.meta.url), 'utf8')).join('\n')
-  const mentor = [...review.matchAll(/"(MENTOR_[A-Z_]+)"/g)].map((m) => m[1])
-  assert.equal(mentor.length, 6)
+  const mentor = new Set([...review.matchAll(/"(MENTOR_[A-Z_]+)"/g)].map((m) => m[1]))
+  assert.equal(mentor.size, 6)
   // 탈퇴 계정 자료 삭제는 관리자가 아니라 정리 작업이 남긴다
   const purge = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/operations/AccountPurge.java', import.meta.url), 'utf8').match(/"action", "([A-Z_]+)"/)[1]
   assert.deepEqual(Object.keys(AUDIT_ACTIONS).sort(), [...new Set([...fixed, ...typed, ...mentor, purge])].sort())

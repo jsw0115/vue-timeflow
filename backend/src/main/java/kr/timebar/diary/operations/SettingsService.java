@@ -5,6 +5,7 @@ import kr.timebar.diary.auth.*;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
 import kr.timebar.diary.common.*;
 import kr.timebar.diary.feature.*;
+import kr.timebar.diary.mentor.MentorExport;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -29,6 +30,10 @@ public class SettingsService {
     public static final int MAX_CATEGORIES = 30, MAX_CATEGORY_NAME = 60, MAX_SUBCATEGORIES = 20;
     /** PATCH로 하나씩 바꿀 수 있는 프로필 항목(DEC-340). */
     private static final Set<String> PROFILE_FIELDS = Set.of("nickname", "timeZone", "dayStartHour");
+    /** 내려받기에 넣는 칸(관리자 운영 설계 6-7). 신고한 상대, 신고한 글과 메시지, 처리한 사람은 넣지 않는다. */
+    private static final Set<String> MY_REPORT = Set.of("id", "reason", "createdAt", "communityId", "postId", "commentId", "roomId", "messageId", "decision");
+    private static final Set<String> MY_TICKET = Set.of("id", "version", "title", "body", "category", "screen", "appVersion", "platform", "viewport", "userAgent", "status", "stage", "reply", "answeredAt", "createdAt", "updatedAt");
+    private static final Set<String> MY_POST = Set.of("id", "communityId", "postId", "title", "body", "createdAt");
     private final FeatureStore store;
     private final UserRepository users;
     private final PasswordEncoder encoder;
@@ -38,8 +43,10 @@ public class SettingsService {
     private final AuthService auth;
     private final LoginSessionStore logins;
     private final TwoFactorCodes codes;
-    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth, LoginSessionStore logins, TwoFactorCodes codes) {
-        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles; this.auth = auth; this.logins = logins; this.codes = codes;
+    private final MentorExport mentor;
+    private final SanctionGate sanctions;
+    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth, LoginSessionStore logins, TwoFactorCodes codes, MentorExport mentor, SanctionGate sanctions) {
+        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles; this.auth = auth; this.logins = logins; this.codes = codes; this.mentor = mentor; this.sanctions = sanctions;
     }
     public Map<String,Object> get(String user, String section) {
         section(section);
@@ -250,9 +257,23 @@ public class SettingsService {
         result.put("profile", profile(user)); result.put("exportedAt", Instant.now().toString());
         for (FeatureType type : FeatureType.values()) {
             if (type == FeatureType.DISMISSED_REMINDER) continue; // 서버 내부 표지라 내려받기에서 뺀다
-            var rows = store.all(user, type); if (!rows.isEmpty()) result.put(type.name().toLowerCase(Locale.ROOT), rows);
+            var rows = store.all(user, type);
+            if (type == FeatureType.MODERATION) rows.forEach(row -> row.keySet().retainAll(MY_REPORT));
+            if (type == FeatureType.TICKET) rows.forEach(row -> row.keySet().retainAll(MY_TICKET));
+            put(result, type.name().toLowerCase(Locale.ROOT), rows);
         }
+        put(result, "communityPosts", written(user, FeatureType.POST));
+        put(result, "communityComments", written(user, FeatureType.COMMENT));
+        put(result, "communitySanctions", sanctions.history(user));
+        var mentoring = mentor.of(user); if (!mentoring.isEmpty()) result.put("mentor", mentoring);
         return result;
+    }
+    private static void put(Map<String,Object> result, String key, List<?> rows) { if (!rows.isEmpty()) result.put(key, rows); }
+    /** 내가 쓴 커뮤니티 글이나 댓글. 기록의 주인은 커뮤니티다. */
+    private List<Map<String,Object>> written(String user, FeatureType type) {
+        var rows = store.mentioning(type, "authorId", user);
+        rows.forEach(row -> { row.put("communityId", row.get("ownerId")); row.keySet().retainAll(MY_POST); });
+        return rows;
     }
     /**
      * 살아 있는 로그인마다 한 줄. sid는 요청한 토큰의 로그인 묶음이다. 지금 로그인, 최근에 쓴 순서, 시각을 모르는 것 순이다(DEC-273).

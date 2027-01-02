@@ -354,6 +354,27 @@ class SupportScreenshotFlowTest {
         assertEquals(5, tickets());
     }
 
+    @Test void twentyTicketsPerDayWithOrWithoutImages() throws Exception {
+        var request = post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("title", "t", "body", "b")));
+        var image = prepare(png(4, 4));
+        screenshots.create(member, BUG, image, Instant.now());
+        for (int i = 0; i < 19; i++) assertEquals(201, mvc.perform(request).andReturn().getResponse().getStatus());
+        var refused = mvc.perform(request).andReturn().getResponse();
+        assertEquals(429, refused.getStatus());
+        assertTrue(refused.getContentAsString(StandardCharsets.UTF_8).contains("문의는 24시간에 20건까지 보낼 수 있어요."));
+        // 그림이 있으면 그림을 읽기 전에 알린다
+        SupportScreenshots.DECODING.acquire();
+        try { assertEquals(429, send(BUG, png(4, 4)).getStatus()); } finally { SupportScreenshots.DECODING.release(); }
+        assertEquals(ErrorCode.RATE_LIMITED, assertThrows(ApiException.class, () -> screenshots.create(member, BUG, image, Instant.now())).errorCode());
+        assertEquals(20, tickets());
+        // 다른 계정의 셈은 따로다
+        screenshots.create(operator, BUG, image, Instant.now());
+        // 하루가 지난 문의는 세지 않는다. 시각 글자에 소수 자리가 없을 수도 있다
+        jdbc.update("UPDATE feature_record SET created_at = ? WHERE record_id = (SELECT MIN(record_id) FROM feature_record WHERE owner_id = ? AND kind = 'TICKET')", Instant.now().minus(Duration.ofDays(1)).minusSeconds(2).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString(), member);
+        assertEquals(201, mvc.perform(request).andReturn().getResponse().getStatus());
+        assertEquals(429, mvc.perform(request).andReturn().getResponse().getStatus());
+    }
+
     @Test void failureKeepsNeitherTicketNorImages() throws Exception {
         var good = prepare(png(4, 4)).get(0);
         var unsaved = new SupportScreenshots.Prepared(null, 4, 4, good.content());

@@ -112,17 +112,20 @@ watch([() => kept.opening, () => kept.moving], ([key, moving]) => {
   if (chat.selectedId === id && chat.messages[id]) void refill(id)
   else if (chat.selectedId !== id) void selectRoom(id)
 })
+/** 둘 중 뒤의 순번. 차단한 사이의 메시지는 목록에 없어 방의 끝까지 받았는지는 방의 마지막 순번으로 안다. */
+const later = (a = '0', b = '0') => (BigInt(a) > BigInt(b) ? a : b)
 export async function selectRoom(id) {
   chat.selectedId = id
   chat.error = ''
   chat.loading = true
   const user = chatUserId.value
   try {
-    const [room, page] = await Promise.all([chatApi.room(id), chatApi.messages(id)])
+    // 방을 먼저 읽는다. 방의 끝보다 앞선 메시지는 뒤에 읽는 목록에 모두 있다
+    const room = await chatApi.room(id), page = await chatApi.messages(id)
     if (user !== chatUserId.value) return
     upsert(room)
     chat.messages[id] = page.items
-    chat.synced[id] = page.items[page.items.length - 1]?.sequence || '0'
+    chat.synced[id] = later(page.items[page.items.length - 1]?.sequence, room.lastSequence)
     chat.older[id] = page.nextCursor
     void refill(id)
   } catch (error) {
@@ -166,6 +169,7 @@ export async function reconcile() {
         if (page.items.length) chat.synced[id] = page.items[page.items.length - 1].sequence
         after = page.nextCursor
       } while (page.hasNext && running && id === chat.selectedId)
+      if (!page.hasNext) chat.synced[id] = later(chat.synced[id], room.lastSequence)
     } while (again && running)
     chat.error = ''
   } catch (error) {

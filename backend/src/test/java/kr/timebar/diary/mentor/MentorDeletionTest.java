@@ -196,6 +196,16 @@ class MentorDeletionTest {
         }
     }
 
+    /** 질문과 남의 답변이 남아 신고도 남지만, 신고할 때의 글은 비운다. */
+    @Test void purgeClearsTheReportedWordingOfAKeptQuestion() {
+        String post = ask(false);
+        reply(mentor, post, "ANSWER");
+        String report = report("POST", post, mentor.getId(), null);
+        jdbc.update("UPDATE mentor_report SET reported_title = '질문 제목', reported_body = '본문' WHERE id = ?", report);
+        content.forget(asker.getId());
+        assertEquals(1, count("mentor_report WHERE id = ? AND reported_title IS NULL AND reported_body IS NULL", report));
+    }
+
     @Test void purgeKeepsAQuestionWithOnlyAHiddenAnswer() {
         String post = ask(false);
         String answer = reply(mentor, post, "ANSWER");

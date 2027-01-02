@@ -111,7 +111,7 @@ export const SCREENS = [
   { id: 'SET-012', name: '자동화', type: 'All', role: '메모→할일 전환, 회고 카드 자동 생성, 루틴 연속 실패 알림, 밀린 할 일 알림, 정기 리포트 발송 등 추천 자동화 규칙을 개인화해서 on/off', domain: 'SET', domainLabel: '설정', phase: 4, pattern: 'form', existingPath: '/settings/automation' },
   { id: 'TRASH-001', name: '휴지통/복구(30일)', type: 'All', role: '소프트삭제 복구/영구삭제', domain: 'TRASH', domainLabel: '휴지통', phase: 2, pattern: 'list-detail', existingPath: '/settings/trash' },
   { id: 'SYNC-001', name: '동기화 상태/충돌 해결', type: 'All', role: '동기화 로그/충돌 해결 UI', domain: 'SYNC', domainLabel: '동기화', phase: 3, pattern: 'list-detail', existingPath: '/sync' },
-  { id: 'ADM-001', name: '사용자 관리', type: 'Web', role: '사용자 검색/상태/강제 로그아웃', domain: 'ADM', domainLabel: '관리자', phase: 5, pattern: 'admin-table', existingPath: '/admin' },
+  { id: 'ADM-001', name: '사용자 관리', type: 'Web', role: '사용자 검색/상태/강제 로그아웃', domain: 'ADM', domainLabel: '관리자', phase: 5, pattern: 'admin-table', existingPath: '/admin/users' },
   { id: 'ADM-002', name: '로그/모니터링', type: 'Web', role: '에러/성능/API 로그', domain: 'ADM', domainLabel: '관리자', phase: 5, pattern: 'admin-table', existingPath: '/admin/logs' },
   { id: 'ADM-003', name: '공지/팝업 관리', type: 'Web', role: '공지/배너/팝업', domain: 'ADM', domainLabel: '관리자', phase: 5, pattern: 'admin-table', existingPath: '/admin/notices' },
   { id: 'ADM-004', name: '관리자 통계', type: 'Web', role: 'DAU/MAU/리텐션', domain: 'ADM', domainLabel: '관리자', phase: 5, pattern: 'admin-table', existingPath: '/admin/stats' },

@@ -149,6 +149,14 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/admin/home
+
+인증은 JWT + ADMIN이며 소스는 AdminHomeController.java다. 성공 HTTP는 200다.
+
+관리자 첫 화면의 수. 관리자 역할이면 누구나 부르고, 역할에 없는 칸은 응답에 없다. mentorApplications는 ADMIN_MENTOR_REVIEW, reports·overdueTickets·openBugs·newPosts와 weekly(7일)는 ADMIN_OPS, recentAudit(최근 5건)는 ADMIN_SYSTEM이고 SUPER_ADMIN은 모두 받는다. reports는 커뮤니티·채팅·이용자 신고와 선배 신고의 대기 합, overdueTickets는 답변 완료가 아닌 48시간 넘은 문의다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/admin/mentor/applications
 
 인증은 JWT + ADMIN이며 소스는 MentorReviewController.java다. 성공 HTTP는 200다.
@@ -212,7 +220,12 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 
 인증은 JWT + ADMIN이며 소스는 MentorReportController.java다. 성공 HTTP는 200다.
 
-대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+대기 중인 선배 신고 한 쪽(오래된 순). ADMIN_OPS만. size는 1~100, 기본 20. total은 대기 신고 전체 수다. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -226,9 +239,9 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 
 | 본문 필드 | 타입 | 필수 | 제약 |
 |---|---|---|---|
-| action | string | 예 | HIDE/IGNORE/WARN/REVOKE |
+| action | string | 예 | TEMP_HIDE/HIDE/IGNORE/WARN/REVOKE |
 
-신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.
+신고 처리. ADMIN_OPS만. TEMP_HIDE(글·답변·댓글을 30일 동안 작성자에게만 보이고 신고는 대기로 둔다. 작성자에게 알린다. 프로필은 400, 이미 가린 적이 있거나 숨기거나 지운 대상은 409)·HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림. 둘 다 30일 가리기를 푼다)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -248,6 +261,14 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 
 인증은 JWT + ADMIN이며 소스는 ModerationController.java다. 성공 HTTP는 200다.
 
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | state | String | 아니오 | pending |
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+커뮤니티 글·댓글, 이용자, 채팅 신고 한 쪽. ADMIN_OPS만. state는 pending(처리 대기, 오래된 순, 기본)·done(처리함, 새것부터), 다른 값은 400. size는 1~100, 기본 20. total은 그 상태의 전체 수다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## PUT /api/admin/moderation/{id}
@@ -264,7 +285,7 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 | version | integer | 예 | 최소 1 |
 | action | string | 예 | REMOVE/HIDE/RESOLVE/IGNORE |
 
-REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 나머지는 신고를 끝내고 신고한 사람에게 알린다.
+REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 가린 적이 있으면 IGNORE로 풀기 전에는 409다. 나머지는 신고를 끝내고 신고한 사람에게 알린다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -338,6 +359,106 @@ REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 �
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/admin/posts/community
+
+인증은 JWT + ADMIN이며 소스는 AdminPostController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+새 커뮤니티 글(비공개 포함, 새것부터). ADMIN_OPS만. size는 1~100, 기본 20.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/admin/posts/community/{communityId}/{postId}
+
+인증은 JWT + ADMIN이며 소스는 AdminPostController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | communityId | String | 예 | 없음 |
+| path | postId | String | 예 | 없음 |
+| query | version | long | 예 | 없음 |
+
+글과 댓글·좋아요를 지운다. ADMIN_OPS만. 그 글의 대기 신고(댓글 신고 포함)를 함께 닫고 신고자, 글 작성자, 신고된 댓글의 작성자에게 알린다. 되돌릴 수 없다. 이미 지운 글은 404, 그 사이 바뀐 글은 409. 감사 로그 POST_REMOVE를 남긴다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/admin/posts/mentor
+
+인증은 JWT + ADMIN이며 소스는 AdminPostController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+새 선배 팁·질문(새것부터, 작성자가 지운 글 제외). ADMIN_OPS만. 익명 글에는 작성자 칸이 없다. size는 1~100, 기본 20.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/admin/posts/mentor/{id}
+
+인증은 JWT + ADMIN이며 소스는 AdminPostController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| query | version | long | 예 | 없음 |
+
+선배 글을 숨긴다. ADMIN_OPS만. 글의 대기 신고를 함께 닫고 작성자와 신고자에게 알린다. 없으면 404, 이미 숨긴 글·그 사이 바뀐 글·신고된 내 글은 409. 감사 로그 POST_REMOVE를 남긴다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/admin/sanctions
+
+인증은 JWT + ADMIN이며 소스는 SanctionController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | state | String | 아니오 | active |
+| query | userId | String | 아니오 | 없음 |
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+커뮤니티 제재 한 쪽(새것부터). ADMIN_OPS만. state는 active(적용 중인 정지와 영구 정지, 기본)·all(경고와 끝난 것까지), userId로 한 계정만 거른다. size는 1~100, 기본 20. 누가 처리했는지는 넣지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/sanctions
+
+인증은 JWT + ADMIN이며 소스는 SanctionController.java다. 성공 HTTP는 201다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| userId | string | 예 | 길이 ≤ 36 |
+| kind | string | 예 | WARN/SUSPEND/BAN |
+| days | integer | 아니오 | 1/7/30 · SUSPEND에만 쓰고 그때는 필수다. |
+| reason | string | 예 | 길이 ≤ 200 · 대상에게 그대로 보인다. |
+| replaceId | string | 아니오 | 길이 ≤ 26 · 끝내고 바꿀 적용 중 제재. WARN에는 쓰지 않는다. |
+
+커뮤니티 이용을 경고하거나 제한한다. ADMIN_OPS만, 관리자 역할이 있는 계정은 최고 관리자만. 자기 자신은 400, 없는 계정과 자료를 지운 계정은 404다. 적용 중인 정지나 영구 정지가 있으면 replaceId로 그것을 가리켜야 하고(아니면 409), 영구 정지이거나 더 늦게 끝나는 것으로만 바꾼다(아니면 400). 바꾸면 지금 제재는 끝난다. 경고는 제한 중에도 된다. 대상에게 사유나 끝나는 날을 한 번 알리고 감사 로그 SANCTION_CREATE를 남긴다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/admin/sanctions/{id}/lift
+
+인증은 JWT + ADMIN이며 소스는 SanctionController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| reason | string | 예 | 길이 ≤ 200 |
+
+적용 중인 정지나 영구 정지를 해제한다. ADMIN_OPS만, 관리자 역할이 있는 계정은 최고 관리자만. 경고와 이미 끝난 것은 409다. 대상에게 알리고 감사 로그 SANCTION_LIFT를 남긴다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/admin/settings
 
 인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.
@@ -383,8 +504,13 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | version | integer | 예 | 최소 1 |
 | reply | string | 아니오 | 길이 ≤ 20000 |
 | status | string | 예 | OPEN/IN_PROGRESS/ANSWERED/HOLD |
+| stage | string | 아니오 | /REPRODUCED/FIXING/RELEASED/REVIEWING/PLANNED/APPLIED · BUG는 REPRODUCED·FIXING·RELEASED, IMPROVEMENT는 REVIEWING·PLANNED·APPLIED만 받는다. |
+| severity | string | 아니오 | /BLOCKER/ERROR/ANNOYANCE/TEXT · BUG만 받는다. |
+| duplicateOf | string | 아니오 | 길이 ≤ 26 · 같은 건의 대표 문의 ID. |
+| ref | string | 아니오 | 처리 번호. |
+| applyToDuplicates | boolean | 아니오 | 묶인 문의에도 상태·단계·답변을 함께 적용한다. 이미 답변 완료인 문의는 단계만 바꾸고, 빈 답변은 적용하지 않는다. |
 
-문의 답변과 상태 변경. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.
+문의 답변과 상태 변경. stage·severity·duplicateOf·ref는 보낸 것만 바꾸고 빈 글자면 지운다. 단계와 묶기는 버그 제보와 개선 요청에만, 심각도는 버그 제보에만 쓴다. 대표는 같은 유형이고 다른 문의에 묶이지 않아야 하며, 묶인 문의가 있는 문의는 다른 문의에 묶을 수 없다(400). applyToDuplicates면 묶인 문의에도 상태·단계·답변을 한 번에 적용하고, 이미 답변 완료인 문의는 상태와 답변을 그대로 두고 단계만 바꾼다. reply가 비어 있으면 묶인 문의의 답변은 그대로 둔다. 새로 답변 완료가 되거나 단계가 RELEASED·APPLIED가 되면 문의한 사람에게 알림을 한 번 보낸다. 낡은 version은 409이고 아무것도 바뀌지 않는다. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -1117,6 +1243,8 @@ language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문
 | query | tag | String | 아니오 | 없음 |
 | query | limit | int | 아니오 | 50 |
 
+커뮤니티 채팅방에서는 어느 쪽이든 차단한 사이의 메시지를 서로에게 주지 않는다. 방의 마지막 메시지와 읽지 않음 수, 검색, 나를 부른 메시지, 태그도 같다. 구성원 목록은 그대로이고 sequence는 건너뛸 수 있다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## POST /api/chat/rooms/{id}/messages
@@ -1132,6 +1260,8 @@ language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문
 | clientMessageId | string | 예 | 기능 규약 참조 |
 | body | string | 예 | 길이 ≤ 4000 |
 | mentionUserIds | array | 예 | 기능 규약 참조 |
+
+커뮤니티 이용이 제한된 동안에는 커뮤니티 채팅방만 403이다. 같은 clientMessageId의 재전송은 처음 결과를 준다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -1305,6 +1435,8 @@ language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문
 | deadline | string 또는 null | 아니오 | 기능 규약 참조 |
 | version | integer | 예 | 최소 1 |
 
+커뮤니티 이용이 제한된 방장은 공개를 비공개로만 바꿀 수 있다. 다른 값은 저장된 것과 같아야 하고 아니면 403이다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## GET /api/communities/{id}/challenges
@@ -1369,6 +1501,8 @@ verify는 self(직접 인증, 기본) 또는 record(실시간 실제 기록으�
 
 본문 없이 보내면 직접 인증. sessionId는 내 실제 기록 중 실시간으로 시작·종료한 완료 기록(다른 계정·없는 기록은 404). 시간대가 없으면 기록 시작 날짜(사용자 하루 기준)가 인증 날짜와 같아야 하고, 시간대가 있으면 그 날짜의 시간대와 겹친 분이 minMinutes 이상이어야 한다. record 챌린지는 sessionId 필수. 같은 기록은 한 챌린지에서 한 번만 쓴다(409).
 
+커뮤니티 이용이 제한된 동안에는 기록 공개 챌린지(openRecords)만 403이다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## POST /api/communities/{id}/challenges/{challengeId}/join
@@ -1422,6 +1556,8 @@ verify는 self(직접 인증, 기본) 또는 record(실시간 실제 기록으�
 |---|---|---|---|
 | message | string | 아니오 | 길이 ≤ 2000 |
 
+커뮤니티 이용이 제한된 동안에는 승인 없이 바로 들어가는 가입과 초대 수락만, 메시지 없이 된다. 아니면 403이다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## GET /api/communities/{id}/join-requests
@@ -1447,6 +1583,8 @@ verify는 self(직접 인증, 기본) 또는 record(실시간 실제 기록으�
 |---|---|---|---|
 | approved | boolean | 예 | 기능 규약 참조 |
 | reason | string | 아니오 | 길이 ≤ 2000 |
+
+커뮤니티 이용이 제한된 방장의 처리에는 reason을 저장하지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -2481,7 +2619,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 |---|---|---|---|---|
 | path | id | String | 예 | 없음 |
 
-글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.
+글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 신고로 가린 글·답변·댓글은 30일 동안 작성자에게만 보이고, 가린 채택 답변은 채택·해결 표시에서 빠진다. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -2565,7 +2703,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. PUBLIC 저장에는 intro와 topics 1개 이상이 있어야 하고, 빠지면 빠진 항목을 알리는 400이다. version은 조회에서 받은 값이다(저장 전에는 0).
 
-내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.
+내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400. 커뮤니티 이용이 제한된 동안에는 본문이 저장된 것과 같고 status가 DRAFT·RESTING인 저장만 된다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -2620,7 +2758,7 @@ title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 �
 | targetId | string | 예 | 길이 ≤ 36 · POST·REPLY는 글·답글 ID, PROFILE은 계정 ID. |
 | reason | string | 예 | 광고·영업/개인정보 요구/부적절한 조언/회사 기밀/욕설 |
 
-선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 모르는 사유·종류는 400, 정지 계정은 403.
+선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 다른 신고와 합쳐 24시간에 20건을 넘으면 429, 모르는 사유·종류는 400, 정지 계정은 403.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4209,7 +4347,7 @@ automation 구역의 value는 객체이고 routineStreakAlert·overdueTaskAlert�
 
 1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다. screen(실제 ID가 없는 화면 주소 형태, 예 /tasks/:id)·appVersion·platform·viewport(가로x세로, 예 390x844)·userAgent(제어 문자 없음)는 BUG에만 보내는 선택 정보다. 다른 유형에 보내거나 형식이 다르면 400이고, 관리자 답변 뒤에도 남는다.
 
-문의 접수. 버그 제보(BUG)는 스크린샷 1~3장을 multipart/form-data로 함께 보낼 수 있다(ticket은 application/json, files는 파일마다 반복). 모두 검사한 뒤 문의와 그림을 함께 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. PNG·JPEG만, 한 장 3 MiB, 한 변 10000px, 2000만 화소까지다. 펼친 크기가 80 MB를 넘는 그림(색마다 16비트인 큰 PNG)과 여러 스캔으로 나눈 JPEG(progressive)도 400이다. 이름과 보낸 형식은 보지 않고 내용으로 판단한다. 서버가 그림을 다시 만들어 촬영 정보를 지운다. 24시간에 10장을 넘으면 429이고 지운 그림도 센다. 거절된 것까지(503은 빼고) 10분에 20번을 넘게 보내도, 같은 계정이 앞서 보낸 그림을 처리하는 중이어도 429다. 로그인·문의 내용·한도를 먼저 본 뒤 그림을 읽으며, 서버가 다른 그림을 처리하느라 5초 넘게 기다리면 503이다. 그림은 올린 뒤 180일 안에 지운다.
+문의 접수. 그림이 있든 없든 계정마다 24시간에 20건까지 받고 넘으면 429다. 버그 제보(BUG)는 스크린샷 1~3장을 multipart/form-data로 함께 보낼 수 있다(ticket은 application/json, files는 파일마다 반복). 모두 검사한 뒤 문의와 그림을 함께 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. PNG·JPEG만, 한 장 3 MiB, 한 변 10000px, 2000만 화소까지다. 펼친 크기가 80 MB를 넘는 그림(색마다 16비트인 큰 PNG)과 여러 스캔으로 나눈 JPEG(progressive)도 400이다. 이름과 보낸 형식은 보지 않고 내용으로 판단한다. 서버가 그림을 다시 만들어 촬영 정보를 지운다. 24시간에 10장을 넘으면 429이고 지운 그림도 센다. 거절된 것까지(503은 빼고) 10분에 20번을 넘게 보내도, 같은 계정이 앞서 보낸 그림을 처리하는 중이어도 429다. 로그인·문의 내용·한도를 먼저 본 뒤 그림을 읽으며, 서버가 다른 그림을 처리하느라 5초 넘게 기다리면 503이다. 그림은 올린 뒤 180일 안에 지운다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4533,6 +4671,14 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/user/community-restriction
+
+인증은 JWT이며 소스는 SanctionController.java다. 성공 HTTP는 200다.
+
+지금 내 커뮤니티 이용 제한. 없으면 null이다. 경고는 제한이 아니라 넣지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/user/data/backup
 
 인증은 JWT이며 소스는 BackupController.java다. 성공 HTTP는 200다.
@@ -4568,6 +4714,8 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 ## GET /api/user/data/export
 
 인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 200다.
+
+내 자료 전체(JSON). 기록이 있는 항목만 담는다. mentor는 프로필·신청(증빙 파일 제외)·글(익명·숨김 포함, 지운 글 제외)·답변·도움이 돼요·신고·운영 규칙 동의 시각, communityPosts·communityComments는 내가 쓴 것, communitySanctions는 종류·사유·시각·해제 사유다. moderation은 id·reason·createdAt·decision과 신고한 글·메시지의 번호만 담는다. 다른 사람의 번호와 글, 처리한 운영자는 담지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

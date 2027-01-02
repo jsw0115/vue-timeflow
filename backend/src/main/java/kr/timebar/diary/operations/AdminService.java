@@ -27,6 +27,8 @@ import java.util.*;
 @Transactional
 public class AdminService {
     private static final AccountRole OPS = AccountRole.ADMIN_OPS, REVIEW = AccountRole.ADMIN_MENTOR_REVIEW, CONTENT = AccountRole.ADMIN_CONTENT, SYSTEM = AccountRole.ADMIN_SYSTEM;
+    /** 커뮤니티와 선배 글을 30일 동안 가릴 때 쓴 사람에게 알리는 문구. */
+    public static final String HIDDEN_NOTICE = "신고가 들어와 운영자가 확인하는 동안 내 글이나 댓글을 다른 사람에게 보이지 않게 했어요. 길어도 30일이에요. 의견이 있으면 문의로 알려 주세요.";
     private final UserRepository users;
     private final FeatureStore store;
     private final RefreshTokenRepository tokens;
@@ -40,10 +42,11 @@ public class AdminService {
     private final MeterRegistry meters;
     private final SocialService social;
     private final SupportScreenshots screenshots;
+    private final TicketTriage triage;
     /** 계정 만들기의 트랜잭션을 프록시로 부른다(AuthService.signup과 같다). */
     @Autowired @Lazy private AdminService self;
     public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, AdminTwoFactorProperties twoFactorSwitch, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social, SupportScreenshots screenshots) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.twoFactorSwitch = twoFactorSwitch; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social; this.screenshots = screenshots;
+        this.users = users; this.store = store; this.triage = new TicketTriage(store); this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.twoFactorSwitch = twoFactorSwitch; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social; this.screenshots = screenshots;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -210,8 +213,8 @@ public class AdminService {
         FeatureInput.requiredText(body, "currentPassword"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
         if (!settings.passwordMatches(actor, FeatureInput.text(body, "currentPassword"), action)) FeatureInput.fail("비밀번호가 맞지 않아요.");
     }
-    /** 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다. */
-    private void guardAdminTarget(Set<AccountRole> mine, UserEntity target) {
+    /** 관리자 역할이 있는 계정의 상태와 커뮤니티 제재는 최고 관리자만 바꾼다. */
+    void guardAdminTarget(Set<AccountRole> mine, UserEntity target) {
         if (!mine.contains(AccountRole.SUPER_ADMIN) && AccountRole.hasAdmin(roles.effective(target))) throw new ApiException(ErrorCode.FORBIDDEN);
     }
     /** 잠근 행 안에서만 센다. 잠그지 않은 최고 관리자는 겹친 요청이 지금 내리고 있을 수 있다. */
@@ -236,7 +239,7 @@ public class AdminService {
     public List<Map<String,Object>> tickets() {
         require(OPS);
         var images = screenshots.listAll(Instant.now());
-        return store.allOwners(FeatureType.TICKET).stream().map(row -> withScreenshots(row, images.getOrDefault(SupportScreenshots.key(row.get("ownerId"), row.get("id")), List.of()))).toList();
+        return triage.withAll(store.allOwners(FeatureType.TICKET)).stream().map(row -> withScreenshots(row, images.getOrDefault(SupportScreenshots.key(row.get("ownerId"), row.get("id")), List.of()))).toList();
     }
     /** 제보의 스크린샷 파일. 열 때마다 감사 로그에 남긴다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -249,19 +252,59 @@ public class AdminService {
     private static Map<String,Object> withScreenshots(Map<String,Object> ticket, List<Map<String,Object>> images) {
         var row = new LinkedHashMap<>(ticket); row.put("screenshots", images); return row;
     }
+    /** 단계·심각도·묶기·처리 번호는 요청에 있을 때만 바꾼다. applyToDuplicates면 묶인 문의에도 상태·단계·답변을 함께 적용한다(관리자 운영 설계 6-6). 이미 답변 완료인 묶인 문의는 단계만 바꾸고, 빈 답변은 묶인 문의에 넘기지 않는다(DEC-457). */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> reply(String id, Map<String,Object> body) {
-        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status"));
+        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status", "stage", "severity", "duplicateOf", "ref", "applyToDuplicates"));
         String user = FeatureInput.requiredText(body, "userId"), reply = FeatureInput.text(body, "reply");
         if (reply.length() > 20000) FeatureInput.fail("답변은 최대 20000자입니다.");
         FeatureInput.choice(body, "status", "OPEN", "IN_PROGRESS", "ANSWERED", "HOLD");
-        if (body.get("status").equals("ANSWERED") && reply.isBlank()) FeatureInput.fail("답변이 필요합니다.");
-        var old = store.get(user, FeatureType.TICKET, id); var data = FeatureStore.payload(old);
-        data.put("reply", reply); data.put("status", body.get("status")); data.put("repliedBy", CurrentUser.id());
-        var row = store.replace(user, FeatureType.TICKET, id, FeatureInput.version(body), data);
+        String status = body.get("status").toString();
+        if (status.equals("ANSWERED") && reply.isBlank()) FeatureInput.fail("답변이 필요합니다.");
+        if (body.get("applyToDuplicates") != null && !(body.get("applyToDuplicates") instanceof Boolean)) FeatureInput.fail("applyToDuplicates는 boolean이어야 합니다.");
+        boolean all = Boolean.TRUE.equals(body.get("applyToDuplicates"));
+        // 이 문의, 대표, 묶인 문의를 ID순으로 잠근 뒤에 묶기 규칙을 본다
+        String main = TicketTriage.given(body, "duplicateOf");
+        var owners = new TreeMap<String, String>(Map.of(id, user));
+        if (main != null && !main.isEmpty()) store.anyOwner(FeatureType.TICKET, main).ifPresent(row -> owners.putIfAbsent(main, row.get("ownerId").toString()));
+        if (all) for (String each : triage.grouped(id)) store.anyOwner(FeatureType.TICKET, each).ifPresent(row -> owners.putIfAbsent(each, row.get("ownerId").toString()));
+        var tickets = new HashMap<String, Map<String, Object>>();
+        owners.forEach((each, owner) -> store.lockIfPresent(owner, FeatureType.TICKET, each).ifPresent(row -> tickets.put(each, row)));
+        var old = tickets.get(id);
+        if (old == null) throw new ApiException(ErrorCode.NOT_FOUND);
+        String given = TicketTriage.given(body, "stage"), stage = given == null ? FeatureInput.text(old, "stage") : given;
+        TicketTriage.checkStage(TicketTriage.category(old), stage);
         Instant now = Instant.now();
-        screenshots.statusChanged(user, id, body.get("status").toString(), now);
-        audit("TICKET_REPLY", id, Map.of("status", body.get("status"))); return withScreenshots(row, screenshots.list(user, id, now));
+        var told = new LinkedHashMap<String, String>();
+        var row = answer(user, old, FeatureInput.version(body), status, stage, reply, now, told);
+        triage.save(id, old, main == null ? null : tickets.get(main), body);
+        audit("TICKET_REPLY", id, Map.of("status", status));
+        if (all) for (String each : triage.grouped(id)) {
+            var ticket = tickets.get(each);
+            if (ticket == null) throw new ApiException(ErrorCode.CONFLICT, "묶인 문의가 바뀌었습니다. 다시 조회해주세요.");
+            boolean sent = "ANSWERED".equals(ticket.get("status"));
+            String next = sent ? "ANSWERED" : status;
+            answer(owners.get(each), ticket, FeatureInput.version(ticket), next, stage, sent || reply.isBlank() ? null : reply, now, told);
+            audit("TICKET_REPLY", each, Map.of("status", next));
+        }
+        told.forEach((owner, title) -> social.notify(owner, "문의", title, "/settings/support"));
+        return withScreenshots(triage.with(row), screenshots.list(user, id, now));
+    }
+    /** 문의 하나의 상태·단계·답변을 저장한다. reply가 null이면 답변을 그대로 둔다. 새로 답했거나 끝난 단계가 되면 주인을 told에 넣는다. */
+    private Map<String,Object> answer(String owner, Map<String,Object> old, long version, String status, String stage, String reply, Instant now, Map<String,String> told) {
+        String id = old.get("id").toString();
+        boolean answered = status.equals("ANSWERED"), before = "ANSWERED".equals(old.get("status"));
+        var data = FeatureStore.payload(old);
+        data.put("status", status);
+        if (stage.isEmpty()) data.remove("stage"); else data.put("stage", stage);
+        if (reply != null) { data.put("reply", reply); data.put("repliedBy", CurrentUser.id()); }
+        // 시각을 남기기 전에 답한 문의는 마지막으로 바뀐 때를 답한 때로 본다
+        if (!answered) data.remove("answeredAt"); else if (!before) data.put("answeredAt", now.toString()); else data.putIfAbsent("answeredAt", old.get("updatedAt"));
+        var row = store.replace(owner, FeatureType.TICKET, id, version, data);
+        screenshots.statusChanged(owner, id, status, now);
+        if (answered && !before) told.put(owner, "문의에 답변이 왔어요");
+        else if (TicketTriage.FINISHED.contains(stage) && !stage.equals(old.get("stage"))) told.putIfAbsent(owner, stage.equals("RELEASED") ? "제보한 버그를 고쳐 배포했어요" : "요청한 개선을 반영했어요");
+        return row;
     }
     public Map<String,Object> metrics() {
         requireAdmin(); return Map.of("users", users.count(), "activeUsers", users.findAll().stream().filter(UserEntity::isActive).count(), "tickets", store.count(FeatureType.TICKET), "communities", store.count(FeatureType.COMMUNITY));
@@ -279,23 +322,26 @@ public class AdminService {
     }
     public void audit(String action, String target, Map<String,Object> detail) { store.create(FeatureStore.SYSTEM, FeatureType.AUDIT, Map.of("action", action, "target", target, "actor", CurrentUser.id(), "detail", detail)); }
     /**
-     * 신고 목록. 관리자는 커뮤니티 회원이 아니라 글을 따로 볼 수 없으므로, 조회 시점의 글 내용(postBody)과 커뮤니티 이름(communityTitle)을 붙인다.
-     * 신고 기록에 글을 복사하지 않는다. 글이 지워졌으면 postBody는 null이다(PR-10 7-7).
+     * 신고 목록. 대기(pending)는 오래된 것부터, 처리함(done)은 새것부터 한 쪽씩 준다. 관리자는 커뮤니티 회원이 아니라 글을 따로 볼 수 없으므로, 지금의 글(postTitle·postBody)과 커뮤니티 이름(communityTitle)을 붙인다.
+     * 신고를 받은 때의 글(reportedTitle·reportedBody)은 신고 기록에 있고 처리를 마치면 비운다(ReportedWording). 글이 지워졌으면 postBody는 null이다(PR-10 7-7).
      */
-    public List<Map<String,Object>> moderation() {
-        require(OPS);
-        return store.allOwners(FeatureType.MODERATION).stream().map(report -> {
+    public FeaturePage moderation(String state, int page, int size) {
+        require(OPS); FeatureInput.choice(Map.of("state", state), "state", "pending", "done");
+        var found = store.marked(FeatureType.MODERATION, "decision", state.equals("done"), page, size);
+        return new FeaturePage(found.items().stream().map(report -> {
             Map<String,Object> row = new LinkedHashMap<>(report);
             // 채팅 신고는 신고할 때 복사한 원문을 이미 갖고 있고(ChatReportController), 이용자 신고에는 글이 없다
             if (!report.containsKey("postId")) return row;
             String community = FeatureInput.text(report, "communityId"), post = FeatureInput.text(report, "postId"), comment = FeatureInput.text(report, "commentId");
             var target = comment.isEmpty() ? store.optional(community, FeatureType.POST, post) : store.optional(community, FeatureType.COMMENT, comment);
+            row.remove(ReportedWording.AUTHOR);
+            row.put("postTitle", target.map(item -> item.get("title")).orElse(null));
             row.put("postBody", target.map(item -> item.get("body")).orElse(null));
             row.put("hiddenAt", target.filter(SocialService::hidden).map(item -> item.get("hiddenAt")).orElse(null));
             row.put("authorId", target.map(item -> item.get("authorId")).orElse(null));
             row.put("communityTitle", store.optional(FeatureStore.SYSTEM, FeatureType.COMMUNITY, community).map(item -> item.get("title")).orElse(null));
             return row;
-        }).toList();
+        }).toList(), page, size, found.total());
     }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> moderate(String id, Map<String,Object> body) {
@@ -311,19 +357,25 @@ public class AdminService {
         if (body.get("action").equals("HIDE")) {
             // 판단하기 어려운 글은 최대 30일 동안 가려 두고 신고는 열어 둔다(정보통신망법 제44조의2 제4항, SocialService.HIDDEN)
             var hidden = social.hideReported(community, postId, comment, true).orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, "글이 이미 지워졌습니다."));
-            tell(hidden.author(), "신고가 들어와 운영자가 확인하는 동안 내 글이나 댓글을 다른 사람에게 보이지 않게 했어요. 길어도 30일이에요. 의견이 있으면 문의로 알려 주세요.");
+            tell(hidden.author(), HIDDEN_NOTICE);
             audit("MODERATION", id, Map.of("action", "HIDE"));
-            var waiting = new LinkedHashMap<>(report); waiting.put("hiddenAt", hidden.since()); return waiting;
+            var waiting = ReportedWording.remove(report); waiting.put("hiddenAt", hidden.since()); return waiting;
         }
         // 지운 사실은 쓴 사람에게, 결과는 신고한 사람에게 바로 알린다(정보통신망법 제44조의2 제2항). 누가 신고했는지는 알리지 않는다
-        if (body.get("action").equals("REMOVE")) social.removeReported(community, postId, comment).ifPresent(author -> tell(author, "운영 기준에 맞지 않아 내 글이나 댓글을 지웠어요. 이의가 있으면 문의로 알려 주세요."));
+        if (body.get("action").equals("REMOVE")) social.removeReported(community, postId, comment).ifPresent(this::tellRemoved);
         else if (post) social.hideReported(community, postId, comment, false);
-        var data = FeatureStore.payload(report); data.put("decision", body.get("action")); data.put("decidedBy", CurrentUser.id());
-        var row = store.replace(user, FeatureType.MODERATION, id, FeatureInput.version(body), data);
-        social.notify(user, "커뮤니티", body.get("action").equals("IGNORE") ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.", "/community");
+        var row = closeReport(user, report, body.get("action").toString());
         audit("MODERATION", id, Map.of("action", body.get("action"))); return row;
     }
-    private void tell(String author, String title) { if (users.findById(author).isPresent()) social.notify(author, "커뮤니티", title, "/settings/support"); }
+    /** 신고를 결정으로 닫으며 신고할 때의 글을 비우고 신고자에게 결과를 알린다. 신고 행은 부르는 쪽이 먼저 잠근다. 신고 처리와 새 글 지우기가 함께 쓴다. */
+    Map<String,Object> closeReport(String reporter, Map<String,Object> report, String decision) {
+        var data = ReportedWording.remove(FeatureStore.payload(report)); data.put("decision", decision); data.put("decidedBy", CurrentUser.id());
+        var row = store.replace(reporter, FeatureType.MODERATION, report.get("id").toString(), ((Number) report.get("version")).longValue(), data);
+        social.notify(reporter, "커뮤니티", decision.equals("IGNORE") ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.", "/community");
+        return row;
+    }
+    void tellRemoved(String author) { tell(author, "운영 기준에 맞지 않아 내 글이나 댓글을 지웠어요. 이의가 있으면 문의로 알려 주세요."); }
+    void tell(String author, String title) { if (users.findById(author).isPresent()) social.notify(author, "커뮤니티", title, "/settings/support"); }
     private void revoke(UserEntity account) { tokens.revokeAllActiveByUserId(account.getId(), LocalDateTime.now(ZoneOffset.UTC)); }
     private UserEntity account(String id) { return users.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /** 계정 행을 바꿀 때 읽는다(UserRowLock). 읽기만 할 때는 account를 쓴다. */
@@ -343,7 +395,7 @@ public class AdminService {
         return rows;
     }
     /** 관리자 자신의 행을 잠그고 로그인이 살아 있는지 본다. 기록을 바꾸는 쓰기의 첫 줄이다. */
-    private UserEntity requireLiveActor() {
+    UserEntity requireLiveActor() {
         var actor = locked(CurrentUser.id());
         requireLiveActor(actor);
         return actor;

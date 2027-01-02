@@ -483,6 +483,123 @@
   },
   {
     "method": "GET",
+    "route": "/api/admin/home",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "AdminHomeController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "todo": {
+          "type": "object",
+          "properties": {
+            "mentorApplications": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reports": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "overdueTickets": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "openBugs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "newPosts": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "weekly": {
+          "type": "object",
+          "properties": {
+            "communityPosts": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mentorPosts": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mentorAnswers": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "communityPosts",
+            "mentorPosts",
+            "mentorAnswers"
+          ],
+          "additionalProperties": false
+        },
+        "members": {
+          "type": "object",
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "active": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "total",
+            "active"
+          ],
+          "additionalProperties": false
+        },
+        "recentAudit": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "actor": {
+                "type": "string",
+                "maxLength": 36
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "action",
+              "actor",
+              "createdAt"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 5
+        }
+      },
+      "required": [
+        "todo",
+        "members"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
     "route": "/api/admin/mentor/applications",
     "parameters": [],
     "status": 200,
@@ -754,7 +871,22 @@
   {
     "method": "GET",
     "route": "/api/admin/mentor/reports",
-    "parameters": [],
+    "parameters": [
+      {
+        "name": "page",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "0"
+      },
+      {
+        "name": "size",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "20"
+      }
+    ],
     "status": 200,
     "responseType": "?",
     "controller": "MentorReportController",
@@ -762,95 +894,149 @@
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "maxLength": 26
-          },
-          "targetKind": {
-            "type": "string",
-            "enum": [
-              "POST",
-              "REPLY",
-              "PROFILE"
-            ]
-          },
-          "targetId": {
-            "type": "string",
-            "maxLength": 36
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "광고·영업",
-              "개인정보 요구",
-              "부적절한 조언",
-              "회사 기밀",
-              "욕설"
-            ]
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 100
-          },
-          "body": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열."
-          },
-          "anonymous": {
-            "type": "boolean"
-          },
-          "authorChecked": {
-            "type": "boolean"
-          },
-          "purged": {
-            "type": "boolean",
-            "description": "자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·WARN·REVOKE를 할 수 없다."
-          },
-          "author": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
             "type": "object",
             "properties": {
-              "userId": {
+              "id": {
+                "type": "string",
+                "maxLength": 26
+              },
+              "targetKind": {
+                "type": "string",
+                "enum": [
+                  "POST",
+                  "REPLY",
+                  "PROFILE"
+                ]
+              },
+              "targetId": {
                 "type": "string",
                 "maxLength": 36
               },
-              "nickname": {
+              "reason": {
                 "type": "string",
-                "maxLength": 80
+                "enum": [
+                  "광고·영업",
+                  "개인정보 요구",
+                  "부적절한 조언",
+                  "회사 기밀",
+                  "욕설"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "body": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열."
+              },
+              "reportedTitle": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "신고를 받은 때의 제목. 글(POST) 신고에만 있다."
+              },
+              "reportedBody": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "신고를 받은 때의 본문. 프로필 신고에는 없다. 처리를 마치거나 작성자의 자료를 지울 때 비운다."
+              },
+              "anonymous": {
+                "type": "boolean"
+              },
+              "authorChecked": {
+                "type": "boolean"
+              },
+              "purged": {
+                "type": "boolean",
+                "description": "자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·TEMP_HIDE·WARN·REVOKE를 할 수 없다."
+              },
+              "hiddenAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null."
+              },
+              "author": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "maxLength": 36
+                  },
+                  "nickname": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "userId",
+                  "nickname"
+                ],
+                "additionalProperties": false,
+                "description": "익명이 아닐 때만 있다."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
               }
             },
             "required": [
-              "userId",
-              "nickname"
+              "id",
+              "targetKind",
+              "targetId",
+              "reason",
+              "body",
+              "reportedTitle",
+              "reportedBody",
+              "anonymous",
+              "authorChecked",
+              "purged",
+              "hiddenAt",
+              "createdAt"
             ],
-            "additionalProperties": false,
-            "description": "익명이 아닐 때만 있다."
+            "additionalProperties": false
           },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
+          "maxItems": 500
         },
-        "required": [
-          "id",
-          "targetKind",
-          "targetId",
-          "reason",
-          "body",
-          "anonymous",
-          "authorChecked",
-          "purged",
-          "createdAt"
-        ],
-        "additionalProperties": false
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
       },
-      "maxItems": 500
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
     },
     "externalBoundary": false
   },
@@ -883,6 +1069,7 @@
         "action": {
           "type": "string",
           "enum": [
+            "TEMP_HIDE",
             "HIDE",
             "IGNORE",
             "WARN",
@@ -905,11 +1092,17 @@
         "action": {
           "type": "string",
           "enum": [
+            "TEMP_HIDE",
             "HIDE",
             "IGNORE",
             "WARN",
             "REVOKE"
           ]
+        },
+        "hiddenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "TEMP_HIDE에만 있다."
         }
       },
       "required": [
@@ -960,7 +1153,29 @@
   {
     "method": "GET",
     "route": "/api/admin/moderation",
-    "parameters": [],
+    "parameters": [
+      {
+        "name": "state",
+        "type": "String",
+        "location": "query",
+        "required": false,
+        "default": "pending"
+      },
+      {
+        "name": "page",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "0"
+      },
+      {
+        "name": "size",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "20"
+      }
+    ],
     "status": 200,
     "responseType": "?",
     "controller": "ModerationController",
@@ -969,7 +1184,150 @@
     "public": false,
     "responseSchema": {
       "type": "object",
-      "additionalProperties": true
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "ownerId": {
+                "type": "string",
+                "maxLength": 36,
+                "description": "신고자."
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "REMOVE",
+                  "RESOLVE",
+                  "IGNORE"
+                ],
+                "description": "처리한 신고에만 있다."
+              },
+              "communityId": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "communityTitle": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "postId": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "commentId": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "authorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "postTitle": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "지금 글의 제목."
+              },
+              "postBody": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "지금 글의 본문. 지워졌으면 null."
+              },
+              "hiddenAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null."
+              },
+              "reportedTitle": {
+                "type": "string",
+                "description": "신고를 받은 때의 제목. 처리를 마치면 없다."
+              },
+              "reportedBody": {
+                "type": "string",
+                "description": "신고를 받은 때의 본문. 처리를 마치면 없다."
+              },
+              "targetUserId": {
+                "type": "string",
+                "maxLength": 36,
+                "description": "이용자 신고의 대상."
+              },
+              "messageId": {
+                "type": "string",
+                "description": "채팅 신고의 메시지."
+              },
+              "messageBody": {
+                "type": "string",
+                "description": "신고를 받은 때의 채팅 원문."
+              },
+              "senderId": {
+                "type": "string",
+                "description": "채팅을 보낸 사람."
+              }
+            },
+            "additionalProperties": true,
+            "required": [
+              "id",
+              "ownerId",
+              "version",
+              "createdAt",
+              "reason"
+            ]
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
     },
     "externalBoundary": false
   },
@@ -1023,7 +1381,7 @@
         "action"
       ],
       "additionalProperties": false,
-      "description": "REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 나머지는 신고를 끝내고 신고한 사람에게 알린다."
+      "description": "REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 가린 적이 있으면 IGNORE로 풀기 전에는 409다. 나머지는 신고를 끝내고 신고한 사람에게 알린다."
     },
     "responseSchema": {
       "type": "object",
@@ -1276,6 +1634,737 @@
   },
   {
     "method": "GET",
+    "route": "/api/admin/posts/community",
+    "parameters": [
+      {
+        "name": "page",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "0"
+      },
+      {
+        "name": "size",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "20"
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "AdminPostController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200,
+                "description": "제목 없이 쓴 글이면 null."
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 20000
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "pendingReports": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "communityId": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "communityTitle": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "private"
+                ]
+              },
+              "authorId": {
+                "type": "string",
+                "maxLength": 36
+              },
+              "authorName": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "hiddenAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "commentCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "body",
+              "createdAt",
+              "pendingReports",
+              "version",
+              "communityId",
+              "communityTitle",
+              "visibility",
+              "authorId",
+              "authorName",
+              "hiddenAt",
+              "commentCount"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/admin/posts/community/{communityId}/{postId}",
+    "parameters": [
+      {
+        "name": "communityId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "postId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "version",
+        "type": "long",
+        "location": "query",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "AdminPostController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/admin/posts/mentor",
+    "parameters": [
+      {
+        "name": "page",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "0"
+      },
+      {
+        "name": "size",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "20"
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "AdminPostController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 5000
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "pendingReports": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "TIP",
+                  "QUESTION"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "VISIBLE",
+                  "HIDDEN"
+                ]
+              },
+              "hiddenAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났거나 숨긴 글이면 null."
+              },
+              "anonymous": {
+                "type": "boolean"
+              },
+              "authorId": {
+                "type": "string",
+                "maxLength": 36
+              },
+              "authorName": {
+                "type": "string",
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "body",
+              "createdAt",
+              "pendingReports",
+              "version",
+              "kind",
+              "status",
+              "hiddenAt",
+              "anonymous"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/admin/posts/mentor/{id}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "version",
+        "type": "long",
+        "location": "query",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "AdminPostController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/admin/sanctions",
+    "parameters": [
+      {
+        "name": "state",
+        "type": "String",
+        "location": "query",
+        "required": false,
+        "default": "active"
+      },
+      {
+        "name": "userId",
+        "type": "String",
+        "location": "query",
+        "required": false
+      },
+      {
+        "name": "page",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "0"
+      },
+      {
+        "name": "size",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "20"
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "SanctionController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 26
+              },
+              "userId": {
+                "type": "string",
+                "maxLength": 36
+              },
+              "nickname": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "WARN",
+                  "SUSPEND",
+                  "BAN"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "startsAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "endsAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "SUSPEND에만 있다."
+              },
+              "liftedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "liftReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "id",
+              "userId",
+              "nickname",
+              "kind",
+              "reason",
+              "startsAt",
+              "endsAt",
+              "liftedAt",
+              "liftReason"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/admin/sanctions",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "SanctionController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "WARN",
+            "SUSPEND",
+            "BAN"
+          ]
+        },
+        "days": {
+          "type": "integer",
+          "enum": [
+            1,
+            7,
+            30
+          ],
+          "description": "SUSPEND에만 쓰고 그때는 필수다."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1,
+          "description": "대상에게 그대로 보인다."
+        },
+        "replaceId": {
+          "type": "string",
+          "maxLength": 26,
+          "description": "끝내고 바꿀 적용 중 제재. WARN에는 쓰지 않는다."
+        }
+      },
+      "required": [
+        "userId",
+        "kind",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 26
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "nickname": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "WARN",
+            "SUSPEND",
+            "BAN"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endsAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SUSPEND에만 있다."
+        },
+        "liftedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "liftReason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "nickname",
+        "kind",
+        "reason",
+        "startsAt",
+        "endsAt",
+        "liftedAt",
+        "liftReason"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/admin/sanctions/{id}/lift",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "SanctionController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 26
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "nickname": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "WARN",
+            "SUSPEND",
+            "BAN"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endsAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SUSPEND에만 있다."
+        },
+        "liftedAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "liftReason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "nickname",
+        "kind",
+        "reason",
+        "startsAt",
+        "endsAt",
+        "liftedAt",
+        "liftReason"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
     "route": "/api/admin/settings",
     "parameters": [],
     "status": 200,
@@ -1397,6 +2486,44 @@
             "ANSWERED",
             "HOLD"
           ]
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "",
+            "REPRODUCED",
+            "FIXING",
+            "RELEASED",
+            "REVIEWING",
+            "PLANNED",
+            "APPLIED"
+          ],
+          "description": "BUG는 REPRODUCED·FIXING·RELEASED, IMPROVEMENT는 REVIEWING·PLANNED·APPLIED만 받는다."
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "",
+            "BLOCKER",
+            "ERROR",
+            "ANNOYANCE",
+            "TEXT"
+          ],
+          "description": "BUG만 받는다."
+        },
+        "duplicateOf": {
+          "type": "string",
+          "maxLength": 26,
+          "description": "같은 건의 대표 문의 ID."
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^([A-Z]{2,5}-\\d{1,6})?$",
+          "description": "처리 번호."
+        },
+        "applyToDuplicates": {
+          "type": "boolean",
+          "description": "묶인 문의에도 상태·단계·답변을 함께 적용한다. 이미 답변 완료인 문의는 단계만 바꾸고, 빈 답변은 적용하지 않는다."
         }
       },
       "required": [
@@ -4581,10 +5708,6 @@
           "status": {
             "const": "ACTIVE"
           },
-          "message": {
-            "type": "string",
-            "maxLength": 2000
-          },
           "nickname": {
             "type": "string",
             "maxLength": 80
@@ -7549,6 +8672,11 @@
               },
               "solved": {
                 "type": "boolean"
+              },
+              "hiddenAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
               }
             },
             "required": [
@@ -7786,6 +8914,11 @@
         "solved": {
           "type": "boolean"
         },
+        "hiddenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+        },
         "body": {
           "type": "string",
           "maxLength": 5000
@@ -7892,6 +9025,11 @@
               },
               "helped": {
                 "type": "boolean"
+              },
+              "hiddenAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
               },
               "version": {
                 "type": "integer",
@@ -8096,6 +9234,11 @@
         "solved": {
           "type": "boolean"
         },
+        "hiddenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+        },
         "body": {
           "type": "string",
           "maxLength": 5000
@@ -8202,6 +9345,11 @@
               },
               "helped": {
                 "type": "boolean"
+              },
+              "hiddenAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
               },
               "version": {
                 "type": "integer",
@@ -8447,6 +9595,11 @@
         "solved": {
           "type": "boolean"
         },
+        "hiddenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+        },
         "body": {
           "type": "string",
           "maxLength": 5000
@@ -8553,6 +9706,11 @@
               },
               "helped": {
                 "type": "boolean"
+              },
+              "hiddenAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
               },
               "version": {
                 "type": "integer",
@@ -8760,6 +9918,11 @@
         "solved": {
           "type": "boolean"
         },
+        "hiddenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+        },
         "body": {
           "type": "string",
           "maxLength": 5000
@@ -8866,6 +10029,11 @@
               },
               "helped": {
                 "type": "boolean"
+              },
+              "hiddenAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
               },
               "version": {
                 "type": "integer",
@@ -9051,6 +10219,11 @@
         },
         "helped": {
           "type": "boolean"
+        },
+        "hiddenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
         },
         "version": {
           "type": "integer",
@@ -9655,6 +10828,11 @@
         },
         "helped": {
           "type": "boolean"
+        },
+        "hiddenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
         },
         "version": {
           "type": "integer",
@@ -14042,10 +15220,6 @@
               "INVITED"
             ]
           },
-          "message": {
-            "type": "string",
-            "maxLength": 2000
-          },
           "nickname": {
             "type": "string",
             "maxLength": 80
@@ -15786,6 +16960,59 @@
         "otpauthUri"
       ],
       "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/user/community-restriction",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "SanctionController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "SUSPEND",
+                "BAN"
+              ]
+            },
+            "endsAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "영구 정지면 null."
+            },
+            "reason": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "kind",
+            "endsAt",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "externalBoundary": false
   },

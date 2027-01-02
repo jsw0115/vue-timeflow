@@ -10,7 +10,7 @@ import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { radioKeys } from '../../utils/radioKeys.mjs'
 import { FAQ } from '../../features/support/faq.mjs'
-import { TICKET_CATEGORIES, bugInfo, categoryLabel, createSupportClient, dayOf, emptyDraft, statusLabel, statusOf } from '../../features/support/tickets.mjs'
+import { TICKET_CATEGORIES, bugInfo, categoryLabel, createSupportClient, dayOf, emptyDraft, stageLabel, statusLabel, statusOf } from '../../features/support/tickets.mjs'
 import { lastScreen } from '../../features/support/lastScreen.mjs'
 import { MAX_SCREENSHOTS, prepareScreenshot } from '../../features/support/screenshots.mjs'
 import { onDesktop } from '../../features/auth/appSession.js'
@@ -149,6 +149,8 @@ const keptDraft = useKeptDraft('support', {
 function failure(error, withShots) {
   if (error?.timeout) return error.message
   if (error?.status === 413) return '파일이 너무 커요. 더 작은 그림을 골라 주세요.'
+  // 그림 한도와 상태 코드가 같아 서버 안내의 앞부분으로 가린다(SupportScreenshots.checkDailyTickets)
+  if (error?.status === 429 && error.message?.startsWith('문의는 24시간에')) return '문의는 24시간에 20건까지 보낼 수 있어요. 쓴 내용은 그대로 두었으니 나중에 다시 보내 주세요.'
   if (withShots && error?.status === 429) return '지금은 스크린샷을 더 보낼 수 없어요. 잠시 뒤에 다시 시도하거나 그림을 빼고 보내 주세요. 24시간에 10장까지 보낼 수 있어요.'
   if (withShots && error?.status === 503) return '지금 그림을 처리하는 요청이 많아요. 잠시 뒤에 다시 보내 주세요.'
   if (error?.status === 400) return withShots ? '보내지 못했어요. 그림과 내용을 확인해 주세요. 제목은 200자, 내용은 20,000자까지 쓸 수 있어요.' : '보내지 못했어요. 제목은 200자, 내용은 20,000자까지 쓸 수 있어요.'
@@ -269,7 +271,7 @@ const sorted = computed(() => [...tickets.value].sort((a, b) => String(b.created
       <p v-else-if="!sorted.length" class="empty-state">{{ tr('아직 남긴 문의가 없어요. 궁금한 점이 있으면 문의하기를 눌러 남겨 주세요.') }}</p>
       <ul v-else class="support-list">
         <li v-for="ticket in sorted" :key="ticket.id">
-          <div class="support-row"><b>{{ ticket.title }}</b><span class="support-tags"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag" :data-status="statusOf(ticket)">{{ tr(statusLabel(ticket)) }}</span></span></div>
+          <div class="support-row"><b>{{ ticket.title }}</b><span class="support-tags"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag" :data-status="statusOf(ticket)">{{ tr(statusLabel(ticket)) }}</span><span v-if="stageLabel(ticket)" class="tag">{{ tr(stageLabel(ticket)) }}</span></span></div>
           <p class="input-field-help"><span class="figure">{{ dayOf(ticket.createdAt) }}</span> {{ tr('접수') }}</p>
           <p class="support-body">{{ ticket.body }}</p>
           <p v-if="ticket.screenshotCount" class="support-shots">

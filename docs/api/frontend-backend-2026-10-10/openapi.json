@@ -1622,6 +1622,220 @@
         "x-test-evidence": "verification.md"
       }
     },
+    "/api/admin/home": {
+      "get": {
+        "operationId": "AdminHomeController_get__api_admin_home",
+        "tags": [
+          "AdminHomeController"
+        ],
+        "summary": "GET /api/admin/home",
+        "description": "관리자 첫 화면의 수. 관리자 역할이면 누구나 부르고, 역할에 없는 칸은 응답에 없다. mentorApplications는 ADMIN_MENTOR_REVIEW, reports·overdueTickets·openBugs·newPosts와 weekly(7일)는 ADMIN_OPS, recentAudit(최근 5건)는 ADMIN_SYSTEM이고 SUPER_ADMIN은 모두 받는다. reports는 커뮤니티·채팅·이용자 신고와 선배 신고의 대기 합, overdueTickets는 답변 완료가 아닌 48시간 넘은 문의다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "todo": {
+                          "type": "object",
+                          "properties": {
+                            "mentorApplications": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "reports": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "overdueTickets": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "openBugs": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "newPosts": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [],
+                          "additionalProperties": false
+                        },
+                        "weekly": {
+                          "type": "object",
+                          "properties": {
+                            "communityPosts": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "mentorPosts": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "mentorAnswers": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "communityPosts",
+                            "mentorPosts",
+                            "mentorAnswers"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "members": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "active": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "active"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "recentAudit": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "action": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "actor": {
+                                "type": "string",
+                                "maxLength": 36
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "actor",
+                              "createdAt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 5
+                        }
+                      },
+                      "required": [
+                        "todo",
+                        "members"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "AdminHomeController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
     "/api/admin/mentor/applications": {
       "get": {
         "operationId": "MentorReviewController_get__api_admin_mentor_applications",
@@ -2351,13 +2565,32 @@
           "MentorReportController"
         ],
         "summary": "GET /api/admin/mentor/reports",
-        "description": "대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.",
+        "description": "대기 중인 선배 신고 한 쪽(오래된 순). ADMIN_OPS만. size는 1~100, 기본 20. total은 대기 신고 전체 수다. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
@@ -2370,95 +2603,149 @@
                       "const": true
                     },
                     "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "maxLength": 26
-                          },
-                          "targetKind": {
-                            "type": "string",
-                            "enum": [
-                              "POST",
-                              "REPLY",
-                              "PROFILE"
-                            ]
-                          },
-                          "targetId": {
-                            "type": "string",
-                            "maxLength": 36
-                          },
-                          "reason": {
-                            "type": "string",
-                            "enum": [
-                              "광고·영업",
-                              "개인정보 요구",
-                              "부적절한 조언",
-                              "회사 기밀",
-                              "욕설"
-                            ]
-                          },
-                          "title": {
-                            "type": "string",
-                            "maxLength": 100
-                          },
-                          "body": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "description": "대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열."
-                          },
-                          "anonymous": {
-                            "type": "boolean"
-                          },
-                          "authorChecked": {
-                            "type": "boolean"
-                          },
-                          "purged": {
-                            "type": "boolean",
-                            "description": "자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·WARN·REVOKE를 할 수 없다."
-                          },
-                          "author": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
                             "type": "object",
                             "properties": {
-                              "userId": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 26
+                              },
+                              "targetKind": {
+                                "type": "string",
+                                "enum": [
+                                  "POST",
+                                  "REPLY",
+                                  "PROFILE"
+                                ]
+                              },
+                              "targetId": {
                                 "type": "string",
                                 "maxLength": 36
                               },
-                              "nickname": {
+                              "reason": {
                                 "type": "string",
-                                "maxLength": 80
+                                "enum": [
+                                  "광고·영업",
+                                  "개인정보 요구",
+                                  "부적절한 조언",
+                                  "회사 기밀",
+                                  "욕설"
+                                ]
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "body": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열."
+                              },
+                              "reportedTitle": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "신고를 받은 때의 제목. 글(POST) 신고에만 있다."
+                              },
+                              "reportedBody": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "신고를 받은 때의 본문. 프로필 신고에는 없다. 처리를 마치거나 작성자의 자료를 지울 때 비운다."
+                              },
+                              "anonymous": {
+                                "type": "boolean"
+                              },
+                              "authorChecked": {
+                                "type": "boolean"
+                              },
+                              "purged": {
+                                "type": "boolean",
+                                "description": "자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·TEMP_HIDE·WARN·REVOKE를 할 수 없다."
+                              },
+                              "hiddenAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null."
+                              },
+                              "author": {
+                                "type": "object",
+                                "properties": {
+                                  "userId": {
+                                    "type": "string",
+                                    "maxLength": 36
+                                  },
+                                  "nickname": {
+                                    "type": "string",
+                                    "maxLength": 80
+                                  }
+                                },
+                                "required": [
+                                  "userId",
+                                  "nickname"
+                                ],
+                                "additionalProperties": false,
+                                "description": "익명이 아닐 때만 있다."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
                               }
                             },
                             "required": [
-                              "userId",
-                              "nickname"
+                              "id",
+                              "targetKind",
+                              "targetId",
+                              "reason",
+                              "body",
+                              "reportedTitle",
+                              "reportedBody",
+                              "anonymous",
+                              "authorChecked",
+                              "purged",
+                              "hiddenAt",
+                              "createdAt"
                             ],
-                            "additionalProperties": false,
-                            "description": "익명이 아닐 때만 있다."
+                            "additionalProperties": false
                           },
-                          "createdAt": {
-                            "type": "string",
-                            "format": "date-time"
-                          }
+                          "maxItems": 500
                         },
-                        "required": [
-                          "id",
-                          "targetKind",
-                          "targetId",
-                          "reason",
-                          "body",
-                          "anonymous",
-                          "authorChecked",
-                          "purged",
-                          "createdAt"
-                        ],
-                        "additionalProperties": false
+                        "page": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
                       },
-                      "maxItems": 500
+                      "required": [
+                        "items",
+                        "page",
+                        "size",
+                        "total"
+                      ],
+                      "additionalProperties": false
                     },
                     "message": {
                       "type": [
@@ -2551,7 +2838,7 @@
           "MentorReportController"
         ],
         "summary": "PUT /api/admin/mentor/reports/{id}",
-        "description": "신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.",
+        "description": "신고 처리. ADMIN_OPS만. TEMP_HIDE(글·답변·댓글을 30일 동안 작성자에게만 보이고 신고는 대기로 둔다. 작성자에게 알린다. 프로필은 400, 이미 가린 적이 있거나 숨기거나 지운 대상은 409)·HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림. 둘 다 30일 가리기를 푼다)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.",
         "security": [
           {
             "bearerAuth": []
@@ -2577,6 +2864,7 @@
                   "action": {
                     "type": "string",
                     "enum": [
+                      "TEMP_HIDE",
                       "HIDE",
                       "IGNORE",
                       "WARN",
@@ -2613,11 +2901,17 @@
                         "action": {
                           "type": "string",
                           "enum": [
+                            "TEMP_HIDE",
                             "HIDE",
                             "IGNORE",
                             "WARN",
                             "REVOKE"
                           ]
+                        },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "TEMP_HIDE에만 있다."
                         }
                       },
                       "required": [
@@ -2853,12 +3147,41 @@
           "ModerationController"
         ],
         "summary": "GET /api/admin/moderation",
+        "description": "커뮤니티 글·댓글, 이용자, 채팅 신고 한 쪽. ADMIN_OPS만. state는 pending(처리 대기, 오래된 순, 기본)·done(처리함, 새것부터), 다른 값은 400. size는 1~100, 기본 20. total은 그 상태의 전체 수다.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "pending"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
@@ -2872,7 +3195,150 @@
                     },
                     "data": {
                       "type": "object",
-                      "additionalProperties": true
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "ownerId": {
+                                "type": "string",
+                                "maxLength": 36,
+                                "description": "신고자."
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "decision": {
+                                "type": "string",
+                                "enum": [
+                                  "REMOVE",
+                                  "RESOLVE",
+                                  "IGNORE"
+                                ],
+                                "description": "처리한 신고에만 있다."
+                              },
+                              "communityId": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "communityTitle": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "postId": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "commentId": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "authorId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "postTitle": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "지금 글의 제목."
+                              },
+                              "postBody": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "지금 글의 본문. 지워졌으면 null."
+                              },
+                              "hiddenAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null."
+                              },
+                              "reportedTitle": {
+                                "type": "string",
+                                "description": "신고를 받은 때의 제목. 처리를 마치면 없다."
+                              },
+                              "reportedBody": {
+                                "type": "string",
+                                "description": "신고를 받은 때의 본문. 처리를 마치면 없다."
+                              },
+                              "targetUserId": {
+                                "type": "string",
+                                "maxLength": 36,
+                                "description": "이용자 신고의 대상."
+                              },
+                              "messageId": {
+                                "type": "string",
+                                "description": "채팅 신고의 메시지."
+                              },
+                              "messageBody": {
+                                "type": "string",
+                                "description": "신고를 받은 때의 채팅 원문."
+                              },
+                              "senderId": {
+                                "type": "string",
+                                "description": "채팅을 보낸 사람."
+                              }
+                            },
+                            "additionalProperties": true,
+                            "required": [
+                              "id",
+                              "ownerId",
+                              "version",
+                              "createdAt",
+                              "reason"
+                            ]
+                          },
+                          "maxItems": 500
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "page",
+                        "size",
+                        "total"
+                      ],
+                      "additionalProperties": false
                     },
                     "message": {
                       "type": [
@@ -3011,7 +3477,7 @@
                   "action"
                 ],
                 "additionalProperties": false,
-                "description": "REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 나머지는 신고를 끝내고 신고한 사람에게 알린다."
+                "description": "REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 가린 적이 있으면 IGNORE로 풀기 전에는 409다. 나머지는 신고를 끝내고 신고한 사람에게 알린다."
               }
             }
           }
@@ -3918,6 +4384,1393 @@
         "x-test-evidence": "verification.md"
       }
     },
+    "/api/admin/posts/community": {
+      "get": {
+        "operationId": "AdminPostController_get__api_admin_posts_community",
+        "tags": [
+          "AdminPostController"
+        ],
+        "summary": "GET /api/admin/posts/community",
+        "description": "새 커뮤니티 글(비공개 포함, 새것부터). ADMIN_OPS만. size는 1~100, 기본 20.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200,
+                                "description": "제목 없이 쓴 글이면 null."
+                              },
+                              "body": {
+                                "type": "string",
+                                "maxLength": 20000
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "pendingReports": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "communityId": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "communityTitle": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "visibility": {
+                                "type": "string",
+                                "enum": [
+                                  "public",
+                                  "private"
+                                ]
+                              },
+                              "authorId": {
+                                "type": "string",
+                                "maxLength": 36
+                              },
+                              "authorName": {
+                                "type": "string",
+                                "maxLength": 80
+                              },
+                              "hiddenAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "commentCount": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "body",
+                              "createdAt",
+                              "pendingReports",
+                              "version",
+                              "communityId",
+                              "communityTitle",
+                              "visibility",
+                              "authorId",
+                              "authorName",
+                              "hiddenAt",
+                              "commentCount"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 500
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "page",
+                        "size",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "AdminPostController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/admin/posts/community/{communityId}/{postId}": {
+      "delete": {
+        "operationId": "AdminPostController_delete__api_admin_posts_community__communityId___postId_",
+        "tags": [
+          "AdminPostController"
+        ],
+        "summary": "DELETE /api/admin/posts/community/{communityId}/{postId}",
+        "description": "글과 댓글·좋아요를 지운다. ADMIN_OPS만. 그 글의 대기 신고(댓글 신고 포함)를 함께 닫고 신고자, 글 작성자, 신고된 댓글의 작성자에게 알린다. 되돌릴 수 없다. 이미 지운 글은 404, 그 사이 바뀐 글은 409. 감사 로그 POST_REMOVE를 남긴다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "communityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "postId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "본문 없음."
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "AdminPostController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/admin/posts/mentor": {
+      "get": {
+        "operationId": "AdminPostController_get__api_admin_posts_mentor",
+        "tags": [
+          "AdminPostController"
+        ],
+        "summary": "GET /api/admin/posts/mentor",
+        "description": "새 선배 팁·질문(새것부터, 작성자가 지운 글 제외). ADMIN_OPS만. 익명 글에는 작성자 칸이 없다. size는 1~100, 기본 20.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "body": {
+                                "type": "string",
+                                "maxLength": 5000
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "pendingReports": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "TIP",
+                                  "QUESTION"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "VISIBLE",
+                                  "HIDDEN"
+                                ]
+                              },
+                              "hiddenAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났거나 숨긴 글이면 null."
+                              },
+                              "anonymous": {
+                                "type": "boolean"
+                              },
+                              "authorId": {
+                                "type": "string",
+                                "maxLength": 36
+                              },
+                              "authorName": {
+                                "type": "string",
+                                "maxLength": 80
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "body",
+                              "createdAt",
+                              "pendingReports",
+                              "version",
+                              "kind",
+                              "status",
+                              "hiddenAt",
+                              "anonymous"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 500
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "page",
+                        "size",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "AdminPostController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/admin/posts/mentor/{id}": {
+      "delete": {
+        "operationId": "AdminPostController_delete__api_admin_posts_mentor__id_",
+        "tags": [
+          "AdminPostController"
+        ],
+        "summary": "DELETE /api/admin/posts/mentor/{id}",
+        "description": "선배 글을 숨긴다. ADMIN_OPS만. 글의 대기 신고를 함께 닫고 작성자와 신고자에게 알린다. 없으면 404, 이미 숨긴 글·그 사이 바뀐 글·신고된 내 글은 409. 감사 로그 POST_REMOVE를 남긴다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "본문 없음."
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "AdminPostController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/admin/sanctions": {
+      "get": {
+        "operationId": "SanctionController_get__api_admin_sanctions",
+        "tags": [
+          "SanctionController"
+        ],
+        "summary": "GET /api/admin/sanctions",
+        "description": "커뮤니티 제재 한 쪽(새것부터). ADMIN_OPS만. state는 active(적용 중인 정지와 영구 정지, 기본)·all(경고와 끝난 것까지), userId로 한 계정만 거른다. size는 1~100, 기본 20. 누가 처리했는지는 넣지 않는다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "active"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 26
+                              },
+                              "userId": {
+                                "type": "string",
+                                "maxLength": 36
+                              },
+                              "nickname": {
+                                "type": "string",
+                                "maxLength": 80
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "WARN",
+                                  "SUSPEND",
+                                  "BAN"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "startsAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "endsAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "SUSPEND에만 있다."
+                              },
+                              "liftedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "liftReason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "userId",
+                              "nickname",
+                              "kind",
+                              "reason",
+                              "startsAt",
+                              "endsAt",
+                              "liftedAt",
+                              "liftReason"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 500
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "page",
+                        "size",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "SanctionController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      },
+      "post": {
+        "operationId": "SanctionController_post__api_admin_sanctions",
+        "tags": [
+          "SanctionController"
+        ],
+        "summary": "POST /api/admin/sanctions",
+        "description": "커뮤니티 이용을 경고하거나 제한한다. ADMIN_OPS만, 관리자 역할이 있는 계정은 최고 관리자만. 자기 자신은 400, 없는 계정과 자료를 지운 계정은 404다. 적용 중인 정지나 영구 정지가 있으면 replaceId로 그것을 가리켜야 하고(아니면 409), 영구 정지이거나 더 늦게 끝나는 것으로만 바꾼다(아니면 400). 바꾸면 지금 제재는 끝난다. 경고는 제한 중에도 된다. 대상에게 사유나 끝나는 날을 한 번 알리고 감사 로그 SANCTION_CREATE를 남긴다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "maxLength": 36
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "WARN",
+                      "SUSPEND",
+                      "BAN"
+                    ]
+                  },
+                  "days": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      7,
+                      30
+                    ],
+                    "description": "SUSPEND에만 쓰고 그때는 필수다."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "description": "대상에게 그대로 보인다."
+                  },
+                  "replaceId": {
+                    "type": "string",
+                    "maxLength": 26,
+                    "description": "끝내고 바꿀 적용 중 제재. WARN에는 쓰지 않는다."
+                  }
+                },
+                "required": [
+                  "userId",
+                  "kind",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "maxLength": 26
+                        },
+                        "userId": {
+                          "type": "string",
+                          "maxLength": 36
+                        },
+                        "nickname": {
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "WARN",
+                            "SUSPEND",
+                            "BAN"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "startsAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "endsAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "SUSPEND에만 있다."
+                        },
+                        "liftedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "liftReason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "userId",
+                        "nickname",
+                        "kind",
+                        "reason",
+                        "startsAt",
+                        "endsAt",
+                        "liftedAt",
+                        "liftReason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "SanctionController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/admin/sanctions/{id}/lift": {
+      "put": {
+        "operationId": "SanctionController_put__api_admin_sanctions__id__lift",
+        "tags": [
+          "SanctionController"
+        ],
+        "summary": "PUT /api/admin/sanctions/{id}/lift",
+        "description": "적용 중인 정지나 영구 정지를 해제한다. ADMIN_OPS만, 관리자 역할이 있는 계정은 최고 관리자만. 경고와 이미 끝난 것은 409다. 대상에게 알리고 감사 로그 SANCTION_LIFT를 남긴다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "maxLength": 26
+                        },
+                        "userId": {
+                          "type": "string",
+                          "maxLength": 36
+                        },
+                        "nickname": {
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "WARN",
+                            "SUSPEND",
+                            "BAN"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "startsAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "endsAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "SUSPEND에만 있다."
+                        },
+                        "liftedAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "liftReason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "userId",
+                        "nickname",
+                        "kind",
+                        "reason",
+                        "startsAt",
+                        "endsAt",
+                        "liftedAt",
+                        "liftReason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "SanctionController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
     "/api/admin/settings": {
       "get": {
         "operationId": "AdminController_get__api_admin_settings",
@@ -4384,7 +6237,7 @@
           "AdminController"
         ],
         "summary": "PUT /api/admin/tickets/{id}",
-        "description": "문의 답변과 상태 변경. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.",
+        "description": "문의 답변과 상태 변경. stage·severity·duplicateOf·ref는 보낸 것만 바꾸고 빈 글자면 지운다. 단계와 묶기는 버그 제보와 개선 요청에만, 심각도는 버그 제보에만 쓴다. 대표는 같은 유형이고 다른 문의에 묶이지 않아야 하며, 묶인 문의가 있는 문의는 다른 문의에 묶을 수 없다(400). applyToDuplicates면 묶인 문의에도 상태·단계·답변을 한 번에 적용하고, 이미 답변 완료인 문의는 상태와 답변을 그대로 두고 단계만 바꾼다. reply가 비어 있으면 묶인 문의의 답변은 그대로 둔다. 새로 답변 완료가 되거나 단계가 RELEASED·APPLIED가 되면 문의한 사람에게 알림을 한 번 보낸다. 낡은 version은 409이고 아무것도 바뀌지 않는다. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.",
         "security": [
           {
             "bearerAuth": []
@@ -4427,6 +6280,44 @@
                       "ANSWERED",
                       "HOLD"
                     ]
+                  },
+                  "stage": {
+                    "type": "string",
+                    "enum": [
+                      "",
+                      "REPRODUCED",
+                      "FIXING",
+                      "RELEASED",
+                      "REVIEWING",
+                      "PLANNED",
+                      "APPLIED"
+                    ],
+                    "description": "BUG는 REPRODUCED·FIXING·RELEASED, IMPROVEMENT는 REVIEWING·PLANNED·APPLIED만 받는다."
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "",
+                      "BLOCKER",
+                      "ERROR",
+                      "ANNOYANCE",
+                      "TEXT"
+                    ],
+                    "description": "BUG만 받는다."
+                  },
+                  "duplicateOf": {
+                    "type": "string",
+                    "maxLength": 26,
+                    "description": "같은 건의 대표 문의 ID."
+                  },
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^([A-Z]{2,5}-\\d{1,6})?$",
+                    "description": "처리 번호."
+                  },
+                  "applyToDuplicates": {
+                    "type": "boolean",
+                    "description": "묶인 문의에도 상태·단계·답변을 함께 적용한다. 이미 답변 완료인 문의는 단계만 바꾸고, 빈 답변은 적용하지 않는다."
                   }
                 },
                 "required": [
@@ -11168,6 +13059,7 @@
           "ChatController"
         ],
         "summary": "GET /api/chat/rooms/{id}/messages",
+        "description": "커뮤니티 채팅방에서는 어느 쪽이든 차단한 사이의 메시지를 서로에게 주지 않는다. 방의 마지막 메시지와 읽지 않음 수, 검색, 나를 부른 메시지, 태그도 같다. 구성원 목록은 그대로이고 sequence는 건너뛸 수 있다.",
         "security": [
           {
             "bearerAuth": []
@@ -11333,6 +13225,7 @@
           "ChatController"
         ],
         "summary": "POST /api/chat/rooms/{id}/messages",
+        "description": "커뮤니티 이용이 제한된 동안에는 커뮤니티 채팅방만 403이다. 같은 clientMessageId의 재전송은 처음 결과를 준다.",
         "security": [
           {
             "bearerAuth": []
@@ -11410,7 +13303,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -11559,6 +13452,16 @@
           },
           "409": {
             "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과. 채팅은 1분 10번 제한도 있다.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12686,7 +14589,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -12926,6 +14829,7 @@
           "CommunityController"
         ],
         "summary": "PUT /api/communities/{id}",
+        "description": "커뮤니티 이용이 제한된 방장은 공개를 비공개로만 바꿀 수 있다. 다른 값은 저장된 것과 같아야 하고 아니면 403이다.",
         "security": [
           {
             "bearerAuth": []
@@ -13003,7 +14907,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -13360,7 +15264,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -13534,6 +15438,7 @@
           "CommunityController"
         ],
         "summary": "PUT /api/communities/{id}/challenges/{challengeId}/checkins/{date}",
+        "description": "커뮤니티 이용이 제한된 동안에는 기록 공개 챌린지(openRecords)만 403이다.",
         "security": [
           {
             "bearerAuth": []
@@ -13636,7 +15541,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -14058,6 +15963,7 @@
           "CommunityController"
         ],
         "summary": "POST /api/communities/{id}/join",
+        "description": "커뮤니티 이용이 제한된 동안에는 승인 없이 바로 들어가는 가입과 초대 수락만, 메시지 없이 된다. 아니면 403이다.",
         "security": [
           {
             "bearerAuth": []
@@ -14144,7 +16050,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -14332,6 +16238,7 @@
           "CommunityController"
         ],
         "summary": "PUT /api/communities/{id}/join-requests/{userId}",
+        "description": "커뮤니티 이용이 제한된 방장의 처리에는 reason을 저장하지 않는다.",
         "security": [
           {
             "bearerAuth": []
@@ -14519,10 +16426,6 @@
                           },
                           "status": {
                             "const": "ACTIVE"
-                          },
-                          "message": {
-                            "type": "string",
-                            "maxLength": 2000
                           },
                           "nickname": {
                             "type": "string",
@@ -14713,7 +16616,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -15087,7 +16990,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -15312,7 +17215,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -15560,7 +17463,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -15729,6 +17632,16 @@
           },
           "409": {
             "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16007,6 +17920,16 @@
           },
           "409": {
             "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20388,7 +22311,7 @@
             }
           },
           "503": {
-            "description": "채팅을 끈 서버이거나 Redis를 쓸 수 없음. 빈 명단으로 답하지 않는다.",
+            "description": "외부 제공자 및 어댑터 미설정.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20491,7 +22414,7 @@
             }
           },
           "503": {
-            "description": "채팅을 끈 서버이거나 Redis를 쓸 수 없음. 빈 명단으로 답하지 않는다.",
+            "description": "외부 제공자 및 어댑터 미설정.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20619,7 +22542,7 @@
             }
           },
           "503": {
-            "description": "채팅을 끈 서버이거나 Redis를 쓸 수 없음. 빈 명단으로 답하지 않는다.",
+            "description": "외부 제공자 및 어댑터 미설정.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20772,7 +22695,7 @@
             }
           },
           "503": {
-            "description": "채팅을 끈 서버이거나 Redis를 쓸 수 없음. 빈 명단으로 답하지 않는다.",
+            "description": "외부 제공자 및 어댑터 미설정.",
             "content": {
               "application/json": {
                 "schema": {
@@ -23602,6 +25525,11 @@
                               },
                               "solved": {
                                 "type": "boolean"
+                              },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                               }
                             },
                             "required": [
@@ -23924,6 +25852,11 @@
                         "solved": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "body": {
                           "type": "string",
                           "maxLength": 5000
@@ -24031,6 +25964,11 @@
                               "helped": {
                                 "type": "boolean"
                               },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                              },
                               "version": {
                                 "type": "integer",
                                 "minimum": 1
@@ -24112,7 +26050,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -24247,7 +26185,7 @@
           "MentorContentController"
         ],
         "summary": "GET /api/mentor/posts/{id}",
-        "description": "글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.",
+        "description": "글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 신고로 가린 글·답변·댓글은 30일 동안 작성자에게만 보이고, 가린 채택 답변은 채택·해결 표시에서 빠진다. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.",
         "security": [
           {
             "bearerAuth": []
@@ -24395,6 +26333,11 @@
                         "solved": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "body": {
                           "type": "string",
                           "maxLength": 5000
@@ -24501,6 +26444,11 @@
                               },
                               "helped": {
                                 "type": "boolean"
+                              },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                               },
                               "version": {
                                 "type": "integer",
@@ -24834,6 +26782,11 @@
                         "solved": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "body": {
                           "type": "string",
                           "maxLength": 5000
@@ -24941,6 +26894,11 @@
                               "helped": {
                                 "type": "boolean"
                               },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                              },
                               "version": {
                                 "type": "integer",
                                 "minimum": 1
@@ -25022,7 +26980,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -25237,6 +27195,11 @@
                         "solved": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "body": {
                           "type": "string",
                           "maxLength": 5000
@@ -25343,6 +27306,11 @@
                               },
                               "helped": {
                                 "type": "boolean"
+                              },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                               },
                               "version": {
                                 "type": "integer",
@@ -25619,6 +27587,11 @@
                         "helped": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "version": {
                           "type": "integer",
                           "minimum": 1
@@ -25677,7 +27650,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -25945,7 +27918,7 @@
           "MentorController"
         ],
         "summary": "PUT /api/mentor/profile",
-        "description": "내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.",
+        "description": "내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400. 커뮤니티 이용이 제한된 동안에는 본문이 저장된 것과 같고 status가 DRAFT·RESTING인 저장만 된다.",
         "security": [
           {
             "bearerAuth": []
@@ -26228,7 +28201,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -26636,6 +28609,11 @@
                         "helped": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "version": {
                           "type": "integer",
                           "minimum": 1
@@ -26694,7 +28672,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).",
             "content": {
               "application/json": {
                 "schema": {
@@ -26737,7 +28715,7 @@
           "MentorReportController"
         ],
         "summary": "POST /api/mentor/reports",
-        "description": "선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 모르는 사유·종류는 400, 정지 계정은 403.",
+        "description": "선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 다른 신고와 합쳐 24시간에 20건을 넘으면 429, 모르는 사유·종류는 400, 정지 계정은 403.",
         "security": [
           {
             "bearerAuth": []
@@ -26869,6 +28847,16 @@
           },
           "409": {
             "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.",
             "content": {
               "application/json": {
                 "schema": {
@@ -39942,10 +41930,6 @@
                               "INVITED"
                             ]
                           },
-                          "message": {
-                            "type": "string",
-                            "maxLength": 2000
-                          },
                           "nickname": {
                             "type": "string",
                             "maxLength": 80
@@ -42458,7 +44442,7 @@
           "SupportController"
         ],
         "summary": "POST /api/support/tickets",
-        "description": "문의 접수. 버그 제보(BUG)는 스크린샷 1~3장을 multipart/form-data로 함께 보낼 수 있다(ticket은 application/json, files는 파일마다 반복). 모두 검사한 뒤 문의와 그림을 함께 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. PNG·JPEG만, 한 장 3 MiB, 한 변 10000px, 2000만 화소까지다. 펼친 크기가 80 MB를 넘는 그림(색마다 16비트인 큰 PNG)과 여러 스캔으로 나눈 JPEG(progressive)도 400이다. 이름과 보낸 형식은 보지 않고 내용으로 판단한다. 서버가 그림을 다시 만들어 촬영 정보를 지운다. 24시간에 10장을 넘으면 429이고 지운 그림도 센다. 거절된 것까지(503은 빼고) 10분에 20번을 넘게 보내도, 같은 계정이 앞서 보낸 그림을 처리하는 중이어도 429다. 로그인·문의 내용·한도를 먼저 본 뒤 그림을 읽으며, 서버가 다른 그림을 처리하느라 5초 넘게 기다리면 503이다. 그림은 올린 뒤 180일 안에 지운다.",
+        "description": "문의 접수. 그림이 있든 없든 계정마다 24시간에 20건까지 받고 넘으면 429다. 버그 제보(BUG)는 스크린샷 1~3장을 multipart/form-data로 함께 보낼 수 있다(ticket은 application/json, files는 파일마다 반복). 모두 검사한 뒤 문의와 그림을 함께 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. PNG·JPEG만, 한 장 3 MiB, 한 변 10000px, 2000만 화소까지다. 펼친 크기가 80 MB를 넘는 그림(색마다 16비트인 큰 PNG)과 여러 스캔으로 나눈 JPEG(progressive)도 400이다. 이름과 보낸 형식은 보지 않고 내용으로 판단한다. 서버가 그림을 다시 만들어 촬영 정보를 지운다. 24시간에 10장을 넘으면 429이고 지운 그림도 센다. 거절된 것까지(503은 빼고) 10분에 20번을 넘게 보내도, 같은 계정이 앞서 보낸 그림을 처리하는 중이어도 429다. 로그인·문의 내용·한도를 먼저 본 뒤 그림을 읽으며, 서버가 다른 그림을 처리하느라 5초 넘게 기다리면 503이다. 그림은 올린 뒤 180일 안에 지운다.",
         "security": [
           {
             "bearerAuth": []
@@ -45606,6 +47590,146 @@
         "x-test-evidence": "verification.md"
       }
     },
+    "/api/user/community-restriction": {
+      "get": {
+        "operationId": "SanctionController_get__api_user_community_restriction",
+        "tags": [
+          "SanctionController"
+        ],
+        "summary": "GET /api/user/community-restriction",
+        "description": "지금 내 커뮤니티 이용 제한. 없으면 null이다. 경고는 제한이 아니라 넣지 않는다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "SUSPEND",
+                                "BAN"
+                              ]
+                            },
+                            "endsAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "영구 정지면 null."
+                            },
+                            "reason": {
+                              "type": "string",
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "endsAt",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "SanctionController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
     "/api/user/data/backup": {
       "get": {
         "operationId": "BackupController_get__api_user_data_backup",
@@ -46113,6 +48237,7 @@
           "UserProfileController"
         ],
         "summary": "GET /api/user/data/export",
+        "description": "내 자료 전체(JSON). 기록이 있는 항목만 담는다. mentor는 프로필·신청(증빙 파일 제외)·글(익명·숨김 포함, 지운 글 제외)·답변·도움이 돼요·신고·운영 규칙 동의 시각, communityPosts·communityComments는 내가 쓴 것, communitySanctions는 종류·사유·시각·해제 사유다. moderation은 id·reason·createdAt·decision과 신고한 글·메시지의 번호만 담는다. 다른 사람의 번호와 글, 처리한 운영자는 담지 않는다.",
         "security": [
           {
             "bearerAuth": []
@@ -47677,6 +49802,16 @@
           },
           "409": {
             "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.",
             "content": {
               "application/json": {
                 "schema": {
@@ -74835,6 +76970,24 @@
             "type": "string",
             "format": "date-time"
           },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "",
+              "REPRODUCED",
+              "FIXING",
+              "RELEASED",
+              "REVIEWING",
+              "PLANNED",
+              "APPLIED"
+            ],
+            "description": "운영자가 적은 처리 단계. 없으면 빠지거나 빈 글자다."
+          },
+          "answeredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "답변 완료가 된 때. 답변 완료가 아니거나 시각을 남기기 전에 답한 문의에는 없다."
+          },
           "screenshotCount": {
             "type": "integer",
             "minimum": 0,
@@ -74949,9 +77102,51 @@
             "type": "string",
             "format": "date-time"
           },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "",
+              "REPRODUCED",
+              "FIXING",
+              "RELEASED",
+              "REVIEWING",
+              "PLANNED",
+              "APPLIED"
+            ],
+            "description": "운영자가 적은 처리 단계. 없으면 빠지거나 빈 글자다."
+          },
+          "answeredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "답변 완료가 된 때. 답변 완료가 아니거나 시각을 남기기 전에 답한 문의에는 없다."
+          },
           "ownerId": {
             "type": "string",
             "maxLength": 36
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "",
+              "BLOCKER",
+              "ERROR",
+              "ANNOYANCE",
+              "TEXT"
+            ]
+          },
+          "duplicateOf": {
+            "type": "string",
+            "maxLength": 26,
+            "description": "대표 문의 ID. 묶이지 않았거나 대표가 없어졌으면 빈 글자다."
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "duplicateCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "이 문의에 묶인 문의 수."
           },
           "screenshots": {
             "type": "array",

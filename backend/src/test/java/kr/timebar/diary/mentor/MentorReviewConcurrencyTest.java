@@ -65,7 +65,7 @@ class MentorReviewConcurrencyTest {
                     + "version BIGINT NOT NULL DEFAULT 1, created_at VARCHAR(40) NOT NULL, updated_at VARCHAR(40) NOT NULL, PRIMARY KEY (owner_id, kind, record_id))");
             new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V14__user_roles.sql"),
                     new ClassPathResource("db/workspace/V18__mentor_verification.sql"),
-                    new ClassPathResource("db/workspace/V21__mentor_content.sql")).execute(source);
+                    new ClassPathResource("db/workspace/V21__mentor_content.sql"), new ClassPathResource("db/workspace/V24__mentor_temp_hide.sql"), new ClassPathResource("db/workspace/V25__community_sanction.sql")).execute(source);
             return new JdbcTemplate(source);
         }
         @Bean UserRoleStore roles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
@@ -86,7 +86,7 @@ class MentorReviewConcurrencyTest {
         @Bean MentorReviewService reviews(AdminService admin, UserRepository users, UserRoleStore roles, MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) {
             return new MentorReviewService(admin, users, roles, mentors, store, jdbc);
         }
-        @Bean MentorProfileService profiles(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) { return new MentorProfileService(users, mentors, new MentorView(users, mentors, jdbc), jdbc); }
+        @Bean MentorProfileService profiles(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) { return new MentorProfileService(users, mentors, new MentorView(users, mentors, jdbc), jdbc, new kr.timebar.diary.operations.SanctionGate(jdbc)); }
     }
 
     @Autowired MentorApplicationService applications;

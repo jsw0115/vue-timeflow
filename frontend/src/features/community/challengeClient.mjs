@@ -1,4 +1,5 @@
 // 커뮤니티 챌린지·인증·랭킹 API를 부르고, 화면이 쓰는 입력 검사·규칙 문구·기간 상태·인증에 쓸 실제 기록 고르기·순위를 한곳에 둔다(PR-10 3b-2, Q-26).
+import { restrictedError } from './communityClient.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 import { korean } from '../i18n/translate.mjs'
 
@@ -94,6 +95,7 @@ export function rankRows(rows, me) {
 
 export function challengeErrorText(error) {
   if (error?.status == null || error.status === 0) return '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+  if (restrictedError(error)) return error.message
   if (error.status === 403) return '챌린지에 참여한 커뮤니티 회원만 할 수 있어요.'
   if (error.status === 404) return '챌린지나 실제 기록을 찾을 수 없어요. 목록을 새로 불러와 주세요.'
   return error.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'

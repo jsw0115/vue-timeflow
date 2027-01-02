@@ -8,13 +8,16 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText } from '../../features/community/communityClient.mjs'
 import { useCommunity } from '../../features/community/useCommunity.js'
 
 const router = useRouter()
+const { restricted, blocked } = useRestriction()
 const { id, community, status, isMember, isOwner, tabs, load } = useCommunity()
 const members = ref([])
 const listStatus = ref('idle')
@@ -40,7 +43,7 @@ watch(() => [status.value, isMember.value, id.value], loadMembers, { immediate: 
 watch(id, () => { showInvite.value = false; notice.value = ''; error.value = '' })
 
 async function invite(person) {
-  if (busy.value) return
+  if (busy.value || restricted.value) return
   const at = id.value
   busy.value = 'invite'
   notice.value = ''
@@ -48,6 +51,7 @@ async function invite(person) {
   try { await communityClient.invite(at, person.id); if (id.value === at) notice.value = tr('{name}님을 초대했어요. 커뮤니티 목록에서 초대를 수락하면 회원이 돼요.', { name: person.nickname }) } catch (e) { if (id.value === at) error.value = communityErrorText(e) } finally { busy.value = '' }
 }
 function openInvite() {
+  if (restricted.value) return
   notice.value = ''
   error.value = ''
   showInvite.value = true
@@ -87,8 +91,9 @@ async function kick(m) {
     <div class="empty-state" role="status"><p>{{ tr('커뮤니티를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
   </section>
   <template v-else-if="community">
+    <RestrictionBanner />
     <SubPageHeader :title="tr('멤버')" :parent="community.title" :meta="tr('전체 {n}명', { n: community.members })" fallback="/community" :tabs="tabs">
-      <template v-if="isOwner" #actions><button type="button" class="primary" :disabled="!!busy" @click="openInvite">{{ tr('이메일로 초대') }}</button></template>
+      <template v-if="isOwner" #actions><button type="button" class="primary" v-bind="blocked" :disabled="!!busy" @click="openInvite">{{ tr('이메일로 초대') }}</button></template>
     </SubPageHeader>
     <section v-if="!isMember" class="card">
       <div class="empty-state" role="status"><p>{{ tr('멤버 목록은 회원만 볼 수 있어요. 커뮤니티 홈에서 가입하면 함께하는 사람을 볼 수 있어요.') }}</p><button type="button" class="button-secondary" @click="router.push({ path: '/community/home', query: { id } })">{{ tr('커뮤니티 홈으로') }}</button></div>

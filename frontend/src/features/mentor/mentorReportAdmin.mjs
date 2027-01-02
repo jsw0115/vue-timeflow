@@ -7,7 +7,7 @@ export const KINDS = { POST: '팁·질문', REPLY: '답변·댓글', PROFILE: '�
 /** request는 성공 응답의 data를 돌려주고 실패면 status를 담아 던지는 함수(adminRequest)다. */
 export function createMentorReportClient({ request }) {
   return {
-    list: () => request(BASE),
+    list: (page = 0) => request(`${BASE}?page=${page}`),
     author: (id) => request(`${BASE}/${q(id)}/author`, { method: 'POST' }),
     handle: (id, action) => request(`${BASE}/${q(id)}`, { method: 'PUT', body: JSON.stringify({ action }) }),
   }

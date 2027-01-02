@@ -1,5 +1,5 @@
 // 서버 감사 로그(FeatureType.AUDIT: action·target·actor·detail)의 화면 이름·분류, 조회, CSV 내보내기를 정한다(PR-10 UF-117 7-4).
-// 동작 이름은 AdminService·AdminTwoFactorService·MentorReviewService·AccountPurge가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
+// 동작 이름은 AdminService·SanctionAdminService·AdminTwoFactorService·MentorReviewService·AccountPurge가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
 import { korean } from '../i18n/translate.mjs'
 import { readAllPages } from '../records/recordClient.mjs'
 import { roleLabel } from './adminClient.mjs'
@@ -19,6 +19,9 @@ export const AUDIT_ACTIONS = {
   TICKET_REPLY: { category: 'CS', label: '문의 처리' },
   TICKET_SCREENSHOT_VIEW: { category: 'CS', label: '스크린샷 열람' },
   MODERATION: { category: '신고', label: '신고 처리' },
+  POST_REMOVE: { category: '신고', label: '새 글 지우기' },
+  SANCTION_CREATE: { category: '신고', label: '커뮤니티 제재' },
+  SANCTION_LIFT: { category: '신고', label: '커뮤니티 제재 해제' },
   NOTICE_CREATE: { category: '공지', label: '공지 등록' },
   NOTICE_UPDATE: { category: '공지', label: '공지 수정' },
   NOTICE_DELETE: { category: '공지', label: '공지 삭제' },
@@ -38,12 +41,13 @@ export const AUDIT_CATEGORIES = [...new Set(Object.values(AUDIT_ACTIONS).map((ac
 const DETAIL_VALUES = {
   role: { USER: '일반', ADMIN: '관리자' },
   status: { ACTIVE: '사용 중', SUSPENDED: '정지', DELETED: '삭제됨', OPEN: '접수', IN_PROGRESS: '처리 중', ANSWERED: '답변 완료', HOLD: '보류' },
-  action: { REMOVE: '글 삭제', HIDE: '가리기', RESOLVE: '조치함', IGNORE: '문제없음', WARN: '경고', REVOKE: '자격 해제' },
+  action: { REMOVE: '글 삭제', HIDE: '가리기', TEMP_HIDE: '30일 가리기', RESOLVE: '조치함', IGNORE: '문제없음', WARN: '경고', REVOKE: '자격 해제' },
   method: { APP: '인증 앱', RECOVERY: '복구 코드' },
+  kind: { COMMUNITY: '커뮤니티', MENTOR: '선배', WARN: '경고', SUSPEND: '기간 정지', BAN: '영구 정지' },
 }
 // 선배 신고의 결정은 그 화면의 버튼 이름으로 보인다(커뮤니티의 같은 코드는 그대로)
 const MENTOR_DECISIONS = { HIDE: '숨김', IGNORE: '무시' }
-const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드', userId: '대상 계정', fileId: '파일 ID' }
+const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드', userId: '대상 계정', fileId: '파일 ID', kind: '종류', id: '대상 ID', replaceId: '바꾼 제재' }
 // 역할 변경(S1)의 added·removed는 역할 목록이다. 화면 이름으로 잇고, 비었으면 '없음'이다
 const listText = (values, t) => (values.length ? values.map((id) => t(roleLabel(id))).join(' · ') : t('없음'))
 

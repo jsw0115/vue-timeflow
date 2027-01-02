@@ -30,6 +30,8 @@
     "backend/src/main/resources/db/workspace/V21__mentor_content.sql": "93a98231b3f3cd4333cc6abeb12cffa22d8b657bc05326f86ffbc7cd13f49ab8",
     "backend/src/main/resources/db/workspace/V22__support_screenshot.sql": "ead0fe3fcfa5cbba38dc52ea9e31d6621c8463e544b6b3185a43a1d130d1d8aa",
     "backend/src/main/resources/db/workspace/V23__login_session.sql": "8d745a295028321f5da27fe904ada325fec47ace5feda3462514044119455df4",
+    "backend/src/main/resources/db/workspace/V24__mentor_temp_hide.sql": "311063afa2236fa55e04cc06cdc31131e643d218dda2579a4b67a52331e7d363",
+    "backend/src/main/resources/db/workspace/V25__community_sanction.sql": "6a8d34152b628bf2a694c4b3cae44a725997c30c24617f6462fbaf2f41bb4e74",
     "backend/src/main/resources/db/workspace/V4__task_checklist_and_planner_preferences.sql": "998dd947cc422c2f06af163cc52ba7067bb19b6d8572e6cd38e5df7c03c26b29",
     "backend/src/main/resources/db/workspace/V6__frontend_feature_records.sql": "e96b710e4a0f790f2671ac5d8392d575a69e18fcefd07a4bf8e94828643ea197",
     "backend/src/main/resources/db/workspace/V7__planner_item_version.sql": "8d407b2109b1f1a5327b2997b18fdf3ed499380bb9c2b2f5f01c781067d069ef",
@@ -119,6 +121,12 @@
       "engine": "InnoDB",
       "section": "table",
       "collation": "utf8mb4_unicode_ci"
+    },
+    {
+      "name": "community_sanction",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_0900_ai_ci"
     },
     {
       "name": "events",
@@ -1043,6 +1051,126 @@
       "ordinal": 3,
       "section": "column",
       "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "id",
+      "type": "varchar(26)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "MUL",
+      "name": "user_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "kind",
+      "type": "varchar(10)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "reason",
+      "type": "varchar(200)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "starts_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 5,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "ends_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 6,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "created_by",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 7,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "lifted_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 8,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "lifted_by",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 9,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "lift_reason",
+      "type": "varchar(200)",
+      "extra": "",
+      "table": "community_sanction",
+      "comment": "",
+      "default": null,
+      "ordinal": 10,
+      "section": "column",
+      "nullable": "YES"
     },
     {
       "key": "PRI",
@@ -2485,6 +2613,18 @@
       "nullable": "NO"
     },
     {
+      "key": "",
+      "name": "hidden_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "mentor_post",
+      "comment": "",
+      "default": null,
+      "ordinal": 14,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
       "key": "PRI",
       "name": "user_id",
       "type": "varchar(36)",
@@ -2737,6 +2877,18 @@
       "nullable": "NO"
     },
     {
+      "key": "",
+      "name": "hidden_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "mentor_reply",
+      "comment": "",
+      "default": null,
+      "ordinal": 10,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
       "key": "PRI",
       "name": "id",
       "type": "varchar(26)",
@@ -2877,6 +3029,30 @@
       "comment": "",
       "default": null,
       "ordinal": 12,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "reported_title",
+      "type": "varchar(100)",
+      "extra": "",
+      "table": "mentor_report",
+      "comment": "",
+      "default": null,
+      "ordinal": 13,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "reported_body",
+      "type": "varchar(5000)",
+      "extra": "",
+      "table": "mentor_report",
+      "comment": "",
+      "default": null,
+      "ordinal": 14,
       "section": "column",
       "nullable": "YES"
     },
@@ -4873,6 +5049,30 @@
       "nonUnique": 0
     },
     {
+      "name": "ix_community_sanction_user",
+      "table": "community_sanction",
+      "column": "user_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_community_sanction_user",
+      "table": "community_sanction",
+      "column": "lifted_at",
+      "section": "index",
+      "position": 2,
+      "nonUnique": 1
+    },
+    {
+      "name": "PRIMARY",
+      "table": "community_sanction",
+      "column": "id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
       "name": "ix_events_series_date",
       "table": "events",
       "column": "series_id",
@@ -6287,6 +6487,20 @@
       "success": 1,
       "version": "23",
       "description": "login session"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "24",
+      "description": "mentor temp hide"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "25",
+      "description": "community sanction"
     },
     {
       "history": "chat",

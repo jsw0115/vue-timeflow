@@ -10,6 +10,7 @@ import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.operations.SanctionGate;
 import kr.timebar.diary.records.DayPolicy;
 import kr.timebar.diary.records.RecordingTime;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,13 +29,15 @@ public class ChallengeService {
     private final SocialService social;
     private final DayPolicy days;
     private final UserRepository users;
+    private final SanctionGate gate;
 
-    public ChallengeService(FeatureStore store, JdbcTemplate jdbc, SocialService social, DayPolicy days, UserRepository users) {
-        this.store = store; this.jdbc = jdbc; this.social = social; this.days = days; this.users = users;
+    public ChallengeService(FeatureStore store, JdbcTemplate jdbc, SocialService social, DayPolicy days, UserRepository users, SanctionGate gate) {
+        this.store = store; this.jdbc = jdbc; this.social = social; this.days = days; this.users = users; this.gate = gate;
     }
 
     public Map<String,Object> create(String user, String community, Map<String,Object> body) {
         store.lock(FeatureStore.SYSTEM, FeatureType.COMMUNITY, community); social.require(user, FeatureType.COMMUNITY, community, false);
+        gate.requireWritable(user);
         var data = FeatureInput.validate(FeatureType.CHALLENGE, body); BlockedWords.check(data.get("title"), data.get("desc")); data.put("authorId", user);
         return store.create(community, FeatureType.CHALLENGE, data);
     }
@@ -85,6 +88,8 @@ public class ChallengeService {
         LocalDate day = FeatureInput.date(date), start = FeatureInput.date(challenge.get("startDate").toString());
         if (day.isBefore(start) || day.isAfter(lastDay(challenge)) || day.isAfter(LocalDate.now(zone))) FeatureInput.fail("챌린지 기간과 인증 날짜를 확인해주세요.");
         String sessionId = FeatureInput.text(body, "sessionId");
+        // 기록 공개 챌린지의 인증만 기록 제목과 시각이 남에게 보인다
+        if (open(challenge)) gate.requireWritable(user);
         jdbc.update("DELETE FROM challenge_checkin WHERE challenge_id=? AND user_id=? AND check_date=?", id, user, day);
         if (sessionId.isEmpty()) {
             if ("record".equals(challenge.get("verify"))) FeatureInput.fail("이 챌린지는 실시간으로 남긴 실제 기록으로 인증합니다.");

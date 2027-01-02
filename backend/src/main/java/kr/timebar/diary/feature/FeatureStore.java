@@ -113,6 +113,36 @@ public class FeatureStore {
         return where.toString();
     }
 
+    /** 주인과 관계없이 한 종류를 새것부터 한 쪽만 읽는다. 항목마다 ownerId를 붙인다. */
+    @Transactional(readOnly = true)
+    public FeaturePage newest(FeatureType type, int page, int size) {
+        FeaturePage.check(page, size);
+        var items = jdbc.query("SELECT * FROM feature_record WHERE kind=?" + ORDER + " LIMIT ? OFFSET ?", (rs, index) -> {
+            var data = row(rs, index); data.put("ownerId", rs.getString("owner_id")); return data;
+        }, type.name(), size, (long) page * size);
+        return new FeaturePage(items, page, size, count(type));
+    }
+
+    /**
+     * payload에 field 칸이 있는(marked) 기록은 새것부터, 없는 기록은 오래된 것부터 주인과 관계없이 한 쪽만 읽는다.
+     * 글자 값 속의 따옴표는 \"로 저장되므로 "field": 는 칸 이름에만 맞는다. 안쪽 객체에 같은 이름을 쓰는 종류에는 쓰지 않는다.
+     */
+    @Transactional(readOnly = true)
+    public FeaturePage marked(FeatureType type, String field, boolean marked, int page, int size) {
+        FeaturePage.check(page, size);
+        String where = " FROM feature_record WHERE kind=? AND payload " + (marked ? "LIKE" : "NOT LIKE") + " ?", order = marked ? " DESC" : "", key = "%\"" + field + "\":%";
+        var items = jdbc.query("SELECT *" + where + " ORDER BY created_at" + order + ",owner_id" + order + ",record_id" + order + " LIMIT ? OFFSET ?", (rs, index) -> {
+            var data = row(rs, index); data.put("ownerId", rs.getString("owner_id")); return data;
+        }, type.name(), key, size, (long) page * size);
+        return new FeaturePage(items, page, size, jdbc.queryForObject("SELECT COUNT(*)" + where, Long.class, type.name(), key));
+    }
+
+    /** 만든 시각(Instant 글자)이 from 이상 to 미만인 한 종류의 개수. */
+    @Transactional(readOnly = true)
+    public long countCreated(FeatureType type, String from, String to) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE kind=? AND created_at>=? AND created_at<?", Long.class, type.name(), from, to);
+    }
+
     @Transactional(readOnly = true)
     public long count(FeatureType type) { return jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE kind=?", Long.class, type.name()); }
 
@@ -135,7 +165,15 @@ public class FeatureStore {
         }, type.name());
     }
 
-    /** payload의 field가 계정 번호 value인 기록을 주인과 관계없이 찾는다. value는 ULID라 LIKE의 특수 글자가 없다. */
+    /** 주인을 모르는 기록 하나. 주인을 ownerId로 붙인다. DB는 ID의 대소문자를 구분하지 않아 다시 견준다. */
+    @Transactional(readOnly = true)
+    public Optional<Map<String, Object>> anyOwner(FeatureType type, String id) {
+        return jdbc.query("SELECT * FROM feature_record WHERE kind=? AND record_id=?", (rs, index) -> {
+            var data = row(rs, index); data.put("ownerId", rs.getString("owner_id")); return data;
+        }, type.name(), id).stream().filter(data -> id.equals(data.get("id"))).findFirst();
+    }
+
+    /** payload의 field가 계정이나 기록의 번호 value인 기록을 주인과 관계없이 찾는다. value는 ULID라 LIKE의 특수 글자가 없다. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> mentioning(FeatureType type, String field, String value) {
         return jdbc.query("SELECT * FROM feature_record WHERE kind=? AND payload LIKE ?", (rs, index) -> {

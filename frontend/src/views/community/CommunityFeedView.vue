@@ -4,7 +4,9 @@ import { tr } from '../../store/locale'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { COMMUNITY_CATEGORIES, communityErrorText, filterCommunities, membershipAction } from '../../features/community/communityClient.mjs'
@@ -12,6 +14,7 @@ import { communityComposer } from '../../store/communities'
 import PageActions from '../../components/PageActions.vue'
 
 const router = useRouter()
+const { restricted, blocked } = useRestriction()
 const SORTS = [
   { id: 'members', label: '멤버순' },
   { id: 'new', label: '최신순' },
@@ -40,9 +43,11 @@ watch(communityComposer, (open) => { if (!open) load() })
 function open(c) {
   router.push({ path: '/community/home', query: { id: c.id } })
 }
+// 승인이 필요한 신청만 막힌다. 바로 가입과 초대 수락은 된다
+const locked = (action) => action === 'apply' && restricted.value
 async function act(c) {
   const { action } = membershipAction(c)
-  if (busy.value || action === 'none') return
+  if (busy.value || action === 'none' || locked(action)) return
   if (action === 'apply') { router.push({ path: '/community/join', query: { id: c.id } }); return }
   if (action === 'leave' && !(await tbConfirm({
     tone: 'destructive',
@@ -70,6 +75,7 @@ async function act(c) {
 <template>
   <ShareSignIn v-if="!session.userId" message="커뮤니티는 로그인한 계정끼리 함께해요. 로그인하면 커뮤니티를 찾고 가입할 수 있어요." />
   <template v-else>
+    <RestrictionBanner />
     <div class="page-tools community-tools">
       <div class="filter" role="group" :aria-label="tr('분류')">
         <button type="button" :aria-pressed="category === ''" @click="category = ''">{{ tr('전체') }}</button>
@@ -79,7 +85,7 @@ async function act(c) {
         <button v-for="s in SORTS" :key="s.id" type="button" :aria-pressed="sort === s.id" @click="sort = s.id">{{ tr(s.label) }}</button>
       </div>
       <input v-model="query" type="search" :placeholder="tr('커뮤니티 검색')" :aria-label="tr('커뮤니티 검색')" />
-      <PageActions><button type="button" class="primary" @click="communityComposer = true">{{ tr('+ 커뮤니티 만들기') }}</button></PageActions>
+      <PageActions><button type="button" class="primary" v-bind="blocked" @click="restricted || (communityComposer = true)">{{ tr('+ 커뮤니티 만들기') }}</button></PageActions>
     </div>
     <p v-if="notice" class="input-field-help community-message" data-state="success" role="status">{{ tr(notice) }}</p>
     <p v-if="error && status === 'ready'" class="input-field-help community-message" data-state="error" role="alert">{{ tr(error) }}</p>
@@ -110,7 +116,7 @@ async function act(c) {
           <p v-if="membershipAction(c).state" class="input-field-help">{{ tr(membershipAction(c).state) }}</p>
           <div class="community-actions">
             <!-- 카드마다 같은 무게 버튼 두 개 대신: 가입이 대표 행동(보조 버튼), 둘러보기는 낮은 우선순위 글자 버튼 -->
-            <button v-if="membershipAction(c).action !== 'none'" type="button" class="button-secondary" :disabled="!!busy" :aria-busy="busy === c.id ? 'true' : undefined" @click="act(c)">{{ tr(membershipAction(c).label) }}</button>
+            <button v-if="membershipAction(c).action !== 'none'" type="button" class="button-secondary" v-bind="locked(membershipAction(c).action) ? blocked : {}" :disabled="!!busy" :aria-busy="busy === c.id ? 'true' : undefined" @click="act(c)">{{ tr(membershipAction(c).label) }}</button>
             <button type="button" class="button-text" @click="open(c)">{{ tr('둘러보기') }}</button>
           </div>
         </section>

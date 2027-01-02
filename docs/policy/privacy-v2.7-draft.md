@@ -6,6 +6,11 @@
 
 아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관, 같이 하기)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
 
+관리자 새 글 확인과 커뮤니티 이용 제한(경고·정지)이 들어간 `main`은 아래를 모두 마친 뒤에 배포한다.
+
+- 이 문서의 해당 문장(1·3·4·5·10절)과 [약관 제8조 문구](#약관-제8조-문구)를 화면에 싣는다.
+- 약관 제8조 변경은 회원에게 불리한 변경이므로 **시행 30일 전부터** 서비스 공지로 알린다(약관 제2조). 따라서 약관의 시행일은 공지한 날부터 30일 뒤보다 빠를 수 없다.
+
 ## 바꾸는 문장
 
 v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 갈아 끼우고, '더함'은 그 절에 새 줄을 넣는다. 화면의 본문은 한국어만 제공하며 영어는 확인용 번역이다.
@@ -20,15 +25,21 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 바꿈(문의하거나 신고할 때)
 
-> 문의하거나 신고할 때: 문의 내용, 신고 사유, 신고한 글이나 채팅 메시지. 버그를 제보할 때는 화면에 보이는 값을 켜 둔 경우에만 직전 화면의 주소 형태(실제 번호 제외), 앱 버전, 기기 종류와 화면 크기, 브라우저 정보를 함께 받습니다. 직접 고른 스크린샷도 받습니다.
+> 문의하거나 신고할 때: 문의 내용, 신고 사유, 신고한 글이나 채팅 메시지의 신고 시점 내용. 버그를 제보할 때는 화면에 보이는 값을 켜 둔 경우에만 직전 화면의 주소 형태(실제 번호 제외), 앱 버전, 기기 종류와 화면 크기, 브라우저 정보를 함께 받습니다. 직접 고른 스크린샷도 받습니다.
 
-> When you contact us or report something: your message, the report reason, and the reported post or chat message. With a bug report, and only while the switch on the form is on, we also receive the previous screen's address pattern (without IDs), app version, device type and screen size, and browser details. We also receive the screenshots you choose to attach.
+> When you contact us or report something: your message, the report reason, and the reported post or chat message as it was when you reported it. With a bug report, and only while the switch on the form is on, we also receive the previous screen's address pattern (without IDs), app version, device type and screen size, and browser details. We also receive the screenshots you choose to attach.
 
 더함
 
 > 로그인할 때: 브라우저나 앱의 종류, 운영체제 종류, 로그인한 시각, 마지막 이용 시각. 로그인 목록에는 접속 IP와 브라우저가 보내는 원래 문자열을 저장하지 않습니다.
 
 > When you log in: the kind of browser or app, the kind of operating system, the login time, and the last time it was used. The login list does not store your IP address or the raw browser identification string.
+
+더함
+
+> 커뮤니티 이용을 제한할 때: 커뮤니티 이용 제한 기록(종류·사유·기간)
+
+> When community use is restricted: a community restriction record (type, reason, and period)
 
 더함
 
@@ -66,6 +77,18 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 더함
 
+> 신고한 커뮤니티·선배 글의 신고 시점 제목과 본문은 신고 처리를 마치거나 글쓴이의 계정 자료를 지울 때 지웁니다. 그 전에는 글쓴이가 글을 고치거나 지워도 남으며 운영 관리자와 최고 관리자만 봅니다.
+
+> The title and text of a reported community or mentor post, as they were when it was reported, are deleted when the report is closed or when the author's account data is deleted. Until then they remain even if the author edits or deletes the post, and only operations administrators and super administrators can see them.
+
+더함
+
+> 커뮤니티 이용 제한 기록은 계정 자료를 지울 때까지 보관합니다.
+
+> Community restriction records are kept until your account data is deleted.
+
+더함
+
 > 2단계 인증 정보는 2단계 인증을 끄거나 초기화하거나 계정 자료를 지울 때 지웁니다. 설정을 끝내지 않은 인증 앱의 비밀 값은 다시 설정해 바꾸거나 계정 자료를 지울 때까지 남습니다.
 
 > Two-factor authentication data is deleted when you turn it off, when it is reset, or when your account data is deleted. An authenticator secret from a setup you did not finish stays until you replace it by starting setup again or your account data is deleted.
@@ -78,17 +101,17 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 더함
 
-> 2단계 인증의 운영 기록(1절)은 계정 자료를 지운 뒤에도 남습니다.
+> 2단계 인증의 운영 기록(1절)과 관리자가 계정, 신고, 문의, 게시글, 선배 인증에 한 조치(첨부 열람 포함)의 기록(조치의 종류와 내용, 이용자와 관리자의 계정 번호, 시각)은 계정 자료를 지운 뒤에도 남습니다. 커뮤니티 이용 제한과 해제도 이 조치에 들어가며 사유는 남기지 않습니다.
 
-> The two-factor authentication operation records (section 1) remain after your account data is deleted.
+> The two-factor authentication operation records (section 1) and the records of actions administrators took on accounts, reports, inquiries, posts, and mentor verification, including viewing attachments (the kind and details of the action, the account numbers of the user and the administrator, and the time) remain after your account data is deleted. These actions include placing and lifting community restrictions; the reason is not kept.
 
 ### 4. 개인정보를 지우는 절차와 방법
 
 바꿈(첫 항목의 마지막 문장)
 
-> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증의 운영 기록(3절)만 남깁니다.
+> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증의 운영 기록, 관리자가 한 조치의 기록(3절)만 남깁니다.
 
-> We also delete your email and nickname, and keep only your account number, the time of deletion, and the two-factor authentication operation records (section 3).
+> We also delete your email and nickname, and keep only your account number, the time of deletion, the two-factor authentication operation records, and the records of administrator actions (section 3).
 
 ### 5. 다른 사람에게 보이는 정보
 
@@ -99,6 +122,10 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 > Bug report screenshots can be viewed only by operations administrators and super administrators, and each view is logged.
 
 더함
+
+> 운영자는 운영 기준을 확인하려고 커뮤니티(비공개 포함)와 선배 게시글을 볼 수 있습니다.
+
+> To check that the community rules are followed, operators can view posts in communities (including private ones) and mentor posts.
 
 > 채팅방에서 '같이 하기'에 참여하면 그 방 구성원에게 닉네임, 집중·쉼 상태, 기록한 시간이 보입니다. 타이머 제목과 기록 내용, 화면과 영상은 보이지 않습니다. 어느 한쪽이라도 차단하면 서로 보이지 않습니다. 앱을 닫아도 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 계속 보입니다. 그 뒤에는 숨겨지지만 참여는 남아 있습니다. 참여한 지 12시간 안에 집중 화면에서 타이머를 시작하거나, 다른 화면에서 시작한 타이머가 있는 채로 집중 화면을 열거나 돌아오면 다시 보입니다. 참여한 지 12시간이 지나거나 '참여 끝내기'를 누르면 사라집니다.
 
@@ -132,9 +159,17 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 개정 이력 맨 앞에 더함
 
-> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 같이 하기에서 다루는 정보와 보이는 범위 추가
+> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 신고한 글의 신고 시점 내용과 보관 기간, 커뮤니티 이용 제한 기록과 보관 기간, 운영자의 커뮤니티(비공개 포함)·선배 게시글 확인, 계정 자료를 지운 뒤에도 남는 관리자 조치 기록, 같이 하기에서 다루는 정보와 보이는 범위 추가
 
-> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, and information handled and shown in Focus together
+> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, reported posts as they were when reported and how long they are kept, community restriction records and their retention, operators viewing community (including private) and mentor posts, records of administrator actions that remain after account data is deleted, and information handled and shown in Focus together
+
+## 약관 제8조 문구
+
+개인정보처리방침이 아니라 [약관](terms.md) 변경이다. 제8조에 아래 항을 더한다. 제7조의 30일 가리기는 그대로 둔다.
+
+> 커뮤니티 규칙을 어기면 운영자는 경고, 1일·7일·30일 이용 정지, 영구 정지를 할 수 있습니다. 이 제한은 계정 정지와 다르며 개인 기록 기능은 계속 쓸 수 있습니다.
+
+> If you break the community rules, the operator can warn you, restrict your community use for 1, 7, or 30 days, or restrict it permanently. This restriction is different from account suspension, and you can keep using your personal records.
 
 ## 시행일에 고칠 곳
 
@@ -147,6 +182,7 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 | `frontend/src/features/i18n/dictionary.mjs` | `v2.7 · 2027.01.15 시행`의 영어 |
 | `frontend/tests/withdrawal-view.test.mjs`, `frontend/tests/work-history.test.mjs` | v2.6을 단정하는 줄 |
 | `docs/policy/README.md` | 화면에 실은 판 |
+| `docs/policy/terms.md`, `LegalDocument.vue`의 약관 | 제8조 문구, 약관 판과 시행일(30일 전 공지 뒤) |
 
 - 시행하기 전에 서비스 공지로 알린다(처리방침 10절).
 - 이미 가입한 사람의 동의 판(`users.privacy_ver`)은 바뀌지 않는다. 다시 동의받는 화면은 없다.

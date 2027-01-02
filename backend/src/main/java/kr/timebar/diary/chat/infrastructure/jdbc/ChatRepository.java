@@ -30,6 +30,18 @@ public class ChatRepository {
             rs.getString("sequence_no"), rs.getString("sender_id"), rs.getString("nickname"),
             rs.getString("client_message_id"), rs.getString("body"), instant(rs, "created_at"),List.of(),List.of());
     private static final String MESSAGES = "SELECT m.*, u.nickname FROM chat_message m JOIN chat_user u ON u.user_id=m.sender_id ";
+    /** 커뮤니티 채팅방에서만 hidden이 보낸 메시지를 뺀다. 메시지의 별칭은 m이고, 자리표 수는 hidden과 같다. */
+    private static String visible(List<String> hidden) {
+        return hidden.isEmpty() ? "" : "AND (m.sender_id NOT IN (" + String.join(",", java.util.Collections.nCopies(hidden.size(), "?"))
+                + ") OR EXISTS(SELECT 1 FROM chat_room open_room WHERE open_room.id=m.room_id AND open_room.community_id IS NULL)) ";
+    }
+    private static Object[] args(List<?> first, List<String> hidden, Object... last) {
+        var args = new java.util.ArrayList<Object>(first); args.addAll(hidden); args.addAll(java.util.Arrays.asList(last));
+        return args.toArray();
+    }
+    public boolean isCommunityRoom(String room) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM chat_room WHERE id=? AND community_id IS NOT NULL)", Boolean.class, room));
+    }
     public void syncPerson(Person person) {
         jdbc.update("INSERT INTO chat_user(user_id,nickname) VALUES (?,?) ON DUPLICATE KEY UPDATE nickname=?,updated_at=UTC_TIMESTAMP(6)",
                 person.id(), person.nickname(), person.nickname());
@@ -58,11 +70,12 @@ public class ChatRepository {
         return jdbc.query("SELECT m.user_id,u.nickname,m.last_read_sequence FROM chat_member m JOIN chat_user u ON u.user_id=m.user_id WHERE m.room_id=? AND m.left_at IS NULL ORDER BY m.user_id",
                 (rs,i) -> new Member(rs.getString(1),rs.getString(2),rs.getString(3)), room);
     }
-    public Room room(String id, String viewer) {
+    /** 마지막 메시지와 읽지 않음 수는 목록에 보이는 메시지로만 정한다. */
+    public Room room(String id, String viewer, List<String> hidden) {
         requireMember(id, viewer);
         var members = members(id);
-        var last = jdbc.query(MESSAGES + "WHERE m.room_id=? ORDER BY m.sequence_no DESC LIMIT 1", MESSAGE, id);
-        long unread = jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE room_id=? AND sender_id<>? AND sequence_no>(SELECT last_read_sequence FROM chat_member WHERE room_id=? AND user_id=?)", Long.class,id,viewer,id,viewer);
+        var last = jdbc.query(MESSAGES + "WHERE m.room_id=? " + visible(hidden) + "ORDER BY m.sequence_no DESC LIMIT 1", MESSAGE, args(List.of(id), hidden));
+        long unread = jdbc.queryForObject("SELECT COUNT(*) FROM chat_message m WHERE m.room_id=? AND m.sender_id<>? AND m.sequence_no>(SELECT last_read_sequence FROM chat_member WHERE room_id=? AND user_id=?) " + visible(hidden), Long.class, args(List.of(id,viewer,id,viewer), hidden));
         return jdbc.queryForObject("SELECT * FROM chat_room WHERE id=?", (rs,i) -> new Room(rs.getString("id"),rs.getString("kind"),
                 "DM".equals(rs.getString("kind")) ? members.stream().filter(m -> !m.userId().equals(viewer)).map(Member::nickname).findFirst().orElse("개인 대화") : rs.getString("name"),
                 rs.getString("owner_id"),rs.getString("last_sequence"),unread,last.isEmpty()?null:last.get(0),members,instant(rs,"updated_at"),rs.getString("community_id")), id);
@@ -103,9 +116,9 @@ public class ChatRepository {
     public Optional<Message> message(String room, String id) {
         return jdbc.query(MESSAGES + "WHERE m.room_id=? AND m.id=?", MESSAGE,room,id).stream().findFirst();
     }
-    public List<Message> messages(String room, Long before, Long after, int limit, String tag) {
-        return jdbc.query(MESSAGES + "WHERE m.room_id=? AND (? IS NULL OR m.sequence_no<?) AND (? IS NULL OR m.sequence_no>?) AND (? IS NULL OR EXISTS(SELECT 1 FROM chat_message_tag mt JOIN chat_tag t ON t.id=mt.tag_id WHERE mt.message_id=m.id AND t.name=?)) ORDER BY m.sequence_no "
-                + (after == null ? "DESC" : "ASC") + " LIMIT ?", MESSAGE,room,before,before,after,after,tag,tag,limit).stream().map(this::decorate).toList();
+    public List<Message> messages(String room, Long before, Long after, int limit, String tag, List<String> hidden) {
+        return jdbc.query(MESSAGES + "WHERE m.room_id=? AND (? IS NULL OR m.sequence_no<?) AND (? IS NULL OR m.sequence_no>?) AND (? IS NULL OR EXISTS(SELECT 1 FROM chat_message_tag mt JOIN chat_tag t ON t.id=mt.tag_id WHERE mt.message_id=m.id AND t.name=?)) " + visible(hidden) + "ORDER BY m.sequence_no "
+                + (after == null ? "DESC" : "ASC") + " LIMIT ?", MESSAGE,args(java.util.Arrays.asList(room,before,before,after,after,tag,tag),hidden,limit)).stream().map(this::decorate).toList();
     }
     private Message decorate(Message message) {
         var tags=jdbc.queryForList("SELECT t.name FROM chat_message_tag mt JOIN chat_tag t ON t.id=mt.tag_id WHERE mt.message_id=? ORDER BY t.name",String.class,message.id());
@@ -120,18 +133,18 @@ public class ChatRepository {
         }
         for(String user:mentions) jdbc.update("INSERT INTO chat_mention(room_id,message_id,user_id) VALUES (?,?,?)",message.roomId(),message.id(),user);
     }
-    public Page<InboxItem> inbox(String user,String before,boolean unread,String tag,int limit,boolean mentions) {
+    public Page<InboxItem> inbox(String user,String before,boolean unread,String tag,int limit,boolean mentions,List<String> hidden) {
         String join=mentions?"JOIN chat_mention n ON n.message_id=m.id AND n.user_id=? ":"JOIN chat_message_tag mt ON mt.message_id=m.id JOIN chat_tag t ON t.id=mt.tag_id AND t.name=? ";
         var items=jdbc.query(MESSAGES+join+"JOIN chat_room r ON r.id=m.room_id JOIN chat_member cm ON cm.room_id=m.room_id AND cm.user_id=? AND cm.left_at IS NULL WHERE (? IS NULL OR m.id<?) "
-                +(mentions&&unread?"AND n.read_at IS NULL ":"")+"ORDER BY m.id DESC LIMIT ?",
-                (rs,i)->new InboxItem(MESSAGE.mapRow(rs,i),"",false),mentions?user:tag,user,before,before,limit+1);
+                +(mentions&&unread?"AND n.read_at IS NULL ":"")+visible(hidden)+"ORDER BY m.id DESC LIMIT ?",
+                (rs,i)->new InboxItem(MESSAGE.mapRow(rs,i),"",false),args(java.util.Arrays.asList(mentions?user:tag,user,before,before),hidden,limit+1));
         boolean more=items.size()>limit;
         var page=items.subList(0,Math.min(limit,items.size()));
-        var results=page.stream().map(item->new InboxItem(decorate(item.message()),room(item.message().roomId(),user).name(),mentions && Boolean.TRUE.equals(jdbc.queryForObject("SELECT read_at IS NOT NULL FROM chat_mention WHERE message_id=? AND user_id=?",Boolean.class,item.message().id(),user)))).toList();
+        var results=page.stream().map(item->new InboxItem(decorate(item.message()),room(item.message().roomId(),user,hidden).name(),mentions && Boolean.TRUE.equals(jdbc.queryForObject("SELECT read_at IS NOT NULL FROM chat_mention WHERE message_id=? AND user_id=?",Boolean.class,item.message().id(),user)))).toList();
         return new Page<>(results,more?page.get(page.size()-1).message().id():null,more);
     }
-    public Page<TagCount> tags(String user,String after,int limit) {
-        var items=jdbc.query("SELECT t.name,COUNT(*) AS cnt FROM chat_tag t JOIN chat_message_tag mt ON mt.tag_id=t.id JOIN chat_message m ON m.id=mt.message_id JOIN chat_member cm ON cm.room_id=m.room_id AND cm.user_id=? AND cm.left_at IS NULL WHERE (? IS NULL OR t.name>?) GROUP BY t.id,t.name ORDER BY t.name LIMIT ?",(rs,i)->new TagCount(rs.getString(1),rs.getLong(2)),user,after,after,limit+1);
+    public Page<TagCount> tags(String user,String after,int limit,List<String> hidden) {
+        var items=jdbc.query("SELECT t.name,COUNT(*) AS cnt FROM chat_tag t JOIN chat_message_tag mt ON mt.tag_id=t.id JOIN chat_message m ON m.id=mt.message_id JOIN chat_member cm ON cm.room_id=m.room_id AND cm.user_id=? AND cm.left_at IS NULL WHERE (? IS NULL OR t.name>?) "+visible(hidden)+"GROUP BY t.id,t.name ORDER BY t.name LIMIT ?",(rs,i)->new TagCount(rs.getString(1),rs.getLong(2)),args(java.util.Arrays.asList(user,after,after),hidden,limit+1));
         boolean more=items.size()>limit;
         var page=items.subList(0,Math.min(limit,items.size()));
         return new Page<>(page,more?page.get(page.size()-1).name():null,more);
@@ -145,7 +158,7 @@ public class ChatRepository {
         var grams = ChatSearch.grams(body);
         jdbc.batchUpdate("INSERT IGNORE INTO chat_search_gram(gram,message_id) VALUES (?,?)", grams, 500, (ps, gram) -> { ps.setString(1, gram); ps.setString(2, id); });
     }
-    public Page<InboxItem> search(String user,String query,String roomId,String before,int limit) {
+    public Page<InboxItem> search(String user,String query,String roomId,String before,int limit,List<String> hidden) {
         var grams = ChatSearch.queryGrams(query);
         var args = new java.util.ArrayList<Object>(); args.add(grams.get(0)); args.add(user);
         var sql = new StringBuilder(MESSAGES + "JOIN chat_search_gram g ON g.message_id=m.id AND g.gram=? JOIN chat_search_document d ON d.message_id=m.id JOIN chat_member cm ON cm.room_id=m.room_id AND cm.user_id=? AND cm.left_at IS NULL ");
@@ -153,6 +166,7 @@ public class ChatRepository {
         if(roomId!=null) { sql.append("AND m.room_id=? "); args.add(roomId); }
         if(before!=null) { sql.append("AND m.id<? "); args.add(before); }
         for(int i=1;i<grams.size();i++) { sql.append("AND EXISTS(SELECT 1 FROM chat_search_gram probe WHERE probe.gram=? AND probe.message_id=m.id) "); args.add(grams.get(i)); }
+        sql.append(visible(hidden)); args.addAll(hidden);
         sql.append("ORDER BY m.id DESC LIMIT ?"); args.add(limit+1);
         var rows=jdbc.query(sql.toString(),MESSAGE,args.toArray());
         boolean more=rows.size()>limit;
