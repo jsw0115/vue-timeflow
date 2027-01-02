@@ -2,7 +2,7 @@
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { events, eventStore, openPostComposer } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { opening, reportFailedDelete, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
@@ -309,7 +309,7 @@ watch([showDetailModal, base, () => session.userId, locked], (_, [wasOpen]) => {
 // 기록 시작 때 버려도 된다고 답한 입력. 시작한 뒤의 이동에서 같은 것을 다시 묻지 않는다
 let approved = ''
 // 삭제 요청과, 답을 기다리며 붙잡아 둔 이동이 있는지. 붙잡은 동안 창이 닫혀도 주소를 바꾸지 않는다(이동을 밀어내고 앞 화면의 기록을 덮는다)
-let removal = null, held = false
+let removal = null, sending = null, held = false
 /** 적던 일정 창을 두고 다른 화면으로 가도 되면 true. 저장하는 중이면 실패해도 알림에 입력이 남아 묻지 않는다. */
 async function mayLeave(reason = '') {
   if (!showDetailModal.value || saving.state.status === 'saving' || !typed() || inputKey() === approved) return true
@@ -328,6 +328,21 @@ onBeforeRouteLeave(async () => {
     if (deleting) await removal
     // 묻는 사이 창이 닫혔거나 다른 이동이 먼저 끝났으면 거절하지 않는다. 거절하면 라우터가 지난 뒤로 가기를 되돌리려다 다음 것을 삼킨다
     return (await mayLeave(deleting ? removeMessage.value : '')) || !alive || !showDetailModal.value
+  } finally { held = false }
+})
+// 창을 둔 채 주소가 다른 일정을 가리키면 적던 것을 버릴지 묻는다(IMP-083 ③). 저장·삭제하는 중이면 결과를 보고 정한다
+onBeforeRouteUpdate(async (to) => {
+  const id = String(to.query.id ?? '')
+  if (!showDetailModal.value || id === String(activeId.value) || !events.value.some((e) => String(e.id) === id)) return true
+  held = true
+  try {
+    const deleting = removing.state.status === 'saving'
+    if (deleting) await removal
+    else if (saving.state.status === 'saving') await sending
+    if (!alive || !showDetailModal.value) return true
+    if (!(await mayLeave(deleting ? removeMessage.value : ''))) return false
+    keptDraft.discard()
+    return true
   } finally { held = false }
 })
 // 위에서 떠나도 된다고 했을 때만 온다. 저장하는 중이면 결과를 보고 지운다
@@ -350,7 +365,7 @@ async function run(task, retry, key) {
   const own = keptDraft.typed(), tail = again && { version: opened.version, date: occurrenceDate.value, tail: valuesOf(detailDraft.value) }
   const keep = () => own && { ...own, sent: tail && eventStore.pendingSplit(opened.id, tail) }
   const finish = keptDraft.begin(again ? pendingTail() : null)
-  const result = await saving.run(task)
+  const result = await (sending = saving.run(task))
   finish(result.ok ? 'saved' : saveResult(result.error, { keyed: again }))
   if (!stillOpen(opened, saving)) {
     if (!result.ok) reportFailedSave({ key: 'event:' + opened.id, name: opened.title, owner, error: result.error, input, store: eventStore, retry: task, path: '/events', keep, open: () => router.push('/events'), again })
