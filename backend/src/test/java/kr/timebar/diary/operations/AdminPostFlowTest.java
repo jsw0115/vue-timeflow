@@ -37,6 +37,7 @@ class AdminPostFlowTest {
     @Autowired FeatureStore store;
     @Autowired SocialService social;
     @Autowired AdminService admin;
+    @Autowired ReportIntake intake;
     @Autowired AdminPostService posts;
     @Autowired UserRepository users;
     @Autowired UserRoleStore roles;
@@ -51,7 +52,7 @@ class AdminPostFlowTest {
         reporter = account("신고자", UserRole.USER);
         second = account("댓글쓴이", UserRole.USER);
         operator = account("운영자", UserRole.ADMIN);
-        mvc = MockMvcBuilders.standaloneSetup(new AdminPostController(posts), new ModerationController(store, social, admin))
+        mvc = MockMvcBuilders.standaloneSetup(new AdminPostController(posts), new ModerationController(store, social, admin, intake))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }

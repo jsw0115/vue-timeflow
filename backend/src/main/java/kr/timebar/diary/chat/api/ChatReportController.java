@@ -7,11 +7,10 @@ import jakarta.validation.constraints.Size;
 import kr.timebar.diary.chat.application.ChatService;
 import kr.timebar.diary.chat.domain.ChatModels.Message;
 import kr.timebar.diary.chat.infrastructure.redis.ChatEphemeral;
-import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiResponse;
-import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.operations.ReportIntake;
 import kr.timebar.diary.security.CurrentUser;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -28,9 +27,10 @@ public class ChatReportController {
     private final ChatService service;
     private final ChatEphemeral redis;
     private final FeatureStore store;
+    private final ReportIntake intake;
 
-    public ChatReportController(ChatService service, ChatEphemeral redis, FeatureStore store) {
-        this.service = service; this.redis = redis; this.store = store;
+    public ChatReportController(ChatService service, ChatEphemeral redis, FeatureStore store, ReportIntake intake) {
+        this.service = service; this.redis = redis; this.store = store; this.intake = intake;
     }
 
     /** 관리자는 대화방을 볼 수 없다. 신고한 메시지 하나의 원문만 복사해 준다. */
@@ -40,9 +40,9 @@ public class ChatReportController {
         String user = CurrentUser.id();
         redis.limit(user, "report", 10, 60);
         Message message = service.received(user, id, messageId);
-        if (store.optional(user, FeatureType.MODERATION, messageId).isPresent()) throw new ApiException(ErrorCode.CONFLICT, "이미 신고한 메시지예요.");
-        store.create(user, FeatureType.MODERATION, messageId, Map.of("roomId", id, "messageId", messageId, "senderId", message.senderId(),
-                "messageBody", message.body(), "sentAt", message.createdAt().toString(), "reason", body.reason().strip()));
+        intake.file(user, "이미 신고한 메시지예요.", () -> store.optional(user, FeatureType.MODERATION, messageId).isPresent(),
+                () -> store.create(user, FeatureType.MODERATION, messageId, Map.of("roomId", id, "messageId", messageId, "senderId", message.senderId(),
+                        "messageBody", message.body(), "sentAt", message.createdAt().toString(), "reason", body.reason().strip())));
         return ApiResponse.ok(null, "신고했어요. 운영자가 확인해요.");
     }
 }

@@ -18,7 +18,8 @@ public class ModerationController {
     private final FeatureStore store;
     private final SocialService social;
     private final AdminService admin;
-    public ModerationController(FeatureStore store, SocialService social, AdminService admin) { this.store = store; this.social = social; this.admin = admin; }
+    private final ReportIntake intake;
+    public ModerationController(FeatureStore store, SocialService social, AdminService admin, ReportIntake intake) { this.store = store; this.social = social; this.admin = admin; this.intake = intake; }
     @PostMapping("/communities/{id}/posts/{postId}/report")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<?> report(@PathVariable String id, @PathVariable String postId, @RequestBody Map<String,Object> body) {
@@ -41,8 +42,9 @@ public class ModerationController {
         if (me.equals(userId)) FeatureInput.fail("자신은 신고할 수 없습니다.");
         if (!social.exists(userId)) throw new ApiException(ErrorCode.NOT_FOUND);
         String reason = reason(body);
-        if (store.all(me, FeatureType.MODERATION).stream().anyMatch(row -> userId.equals(row.get("targetUserId")) && !row.containsKey("decision"))) throw new ApiException(ErrorCode.CONFLICT, "이미 신고했어요. 운영자가 확인하고 있어요.");
-        return ApiResponse.ok(store.create(me, FeatureType.MODERATION, Map.of("targetUserId", userId, "reason", reason)));
+        return ApiResponse.ok(intake.file(me, "이미 신고했어요. 운영자가 확인하고 있어요.",
+                () -> store.all(me, FeatureType.MODERATION).stream().anyMatch(row -> userId.equals(row.get("targetUserId")) && !row.containsKey("decision")),
+                () -> store.create(me, FeatureType.MODERATION, Map.of("targetUserId", userId, "reason", reason))));
     }
     private static String reason(Map<String,Object> body) {
         String reason = FeatureInput.requiredText(body, "reason"); if (reason.length() > 200) FeatureInput.fail("신고 사유는 최대 200자입니다.");
@@ -50,8 +52,9 @@ public class ModerationController {
     }
     /** 기록 번호를 신고한 글의 번호로 둬 한 사람이 같은 글을 한 번만 신고하게 한다. */
     private Map<String,Object> file(String id, Map<String,Object> target, Map<String,Object> data) {
-        if (store.optional(CurrentUser.id(), FeatureType.MODERATION, id).isPresent()) throw new ApiException(ErrorCode.CONFLICT, "이미 신고한 글이에요.");
-        return ReportedWording.remove(store.create(CurrentUser.id(), FeatureType.MODERATION, id, ReportedWording.add(data, target)));
+        String me = CurrentUser.id();
+        return ReportedWording.remove(intake.file(me, "이미 신고한 글이에요.", () -> store.optional(me, FeatureType.MODERATION, id).isPresent(),
+                () -> store.create(me, FeatureType.MODERATION, id, ReportedWording.add(data, target))));
     }
     @GetMapping("/admin/moderation")
     public ApiResponse<?> list() { return ApiResponse.ok(admin.moderation()); }

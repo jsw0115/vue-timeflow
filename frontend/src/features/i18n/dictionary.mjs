@@ -2659,6 +2659,7 @@ export const EN = {
   "신고한 내용을 확인하고 조치했어요.": "We reviewed your report and took action.",
   "이미 신고했어요. 운영자가 확인하고 있어요.": "You already reported this. An administrator is reviewing it.",
   "이미 신고한 글이에요.": "You already reported this post.",
+  "신고는 하루 20건까지 할 수 있어요. 급하면 문의로 알려 주세요.": "You can report up to 20 times a day. Contact us if it's urgent.",
   "방장이 탈퇴해 그룹의 새 방장이 됐어요.": "The group owner left the service, so you're the new owner.",
   "방장이 탈퇴해 커뮤니티의 새 방장이 됐어요.": "The community owner left the service, so you're the new owner.",
   "탈퇴 계정 자료 삭제": "Closed account data deleted",

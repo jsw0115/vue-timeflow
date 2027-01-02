@@ -37,6 +37,7 @@ class ModerationFlowTest {
     @Autowired FeatureStore store;
     @Autowired SocialService social;
     @Autowired AdminService admin;
+    @Autowired ReportIntake intake;
     @Autowired SettingsService settings;
     @Autowired UserRepository users;
     @Autowired ObjectMapper mapper;
@@ -54,7 +55,7 @@ class ModerationFlowTest {
         when(users.findById(writer)).thenReturn(Optional.of(author));
         when(users.findById(reporter)).thenReturn(Optional.of(viewer));
         when(users.findById(operator)).thenReturn(Optional.of(manager));
-        mvc = MockMvcBuilders.standaloneSetup(new ModerationController(store, social, admin)).setControllerAdvice(new ApiExceptionHandler()).build();
+        mvc = MockMvcBuilders.standaloneSetup(new ModerationController(store, social, admin, intake)).setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
@@ -133,7 +134,7 @@ class ModerationFlowTest {
         var limits = org.mockito.Mockito.mock(kr.timebar.diary.chat.infrastructure.redis.ChatEphemeral.class);
         var message = new kr.timebar.diary.chat.domain.ChatModels.Message("m1", "r1", "3", writer, "작성자", "c", "불쾌한 말", java.time.Instant.parse("2026-12-27T00:00:00Z"), List.of(), List.of());
         when(service.received(reporter, "r1", "m1")).thenReturn(message);
-        var chat = MockMvcBuilders.standaloneSetup(new kr.timebar.diary.chat.api.ChatReportController(service, limits, store)).setControllerAdvice(new ApiExceptionHandler()).build();
+        var chat = MockMvcBuilders.standaloneSetup(new kr.timebar.diary.chat.api.ChatReportController(service, limits, store, intake)).setControllerAdvice(new ApiExceptionHandler()).build();
         authenticate(reporter, "USER");
         for (String wrong : List.of("{\"reason\":\" \"}", "{\"reason\":\"" + "가".repeat(201) + "\"}"))
             chat.perform(post("/api/chat/rooms/r1/messages/m1/report").contentType(MediaType.APPLICATION_JSON).content(wrong)).andExpect(status().isBadRequest());

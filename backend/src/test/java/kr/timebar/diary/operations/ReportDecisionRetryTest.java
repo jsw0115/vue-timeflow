@@ -33,7 +33,7 @@ class ReportDecisionRetryTest {
     }
     private final Map<String, Object> body = Map.of("action", "HIDE");
     private final MentorReportController mentor = new MentorReportController(service(MentorReportService.class));
-    private final ModerationController community = new ModerationController(Mockito.mock(FeatureStore.class), Mockito.mock(SocialService.class), service(AdminService.class));
+    private final ModerationController community = new ModerationController(Mockito.mock(FeatureStore.class), Mockito.mock(SocialService.class), service(AdminService.class), Mockito.mock(ReportIntake.class));
     private final AdminPostController posts = new AdminPostController(service(AdminPostService.class));
     private final List<Executable> decisions = List.of(() -> mentor.handle("r1", body), () -> community.decide("r1", body),
             () -> posts.removeCommunity("c1", "p1", 1), () -> posts.removeMentor("p1", 1));

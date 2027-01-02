@@ -2630,7 +2630,7 @@ title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 �
 | targetId | string | 예 | 길이 ≤ 36 · POST·REPLY는 글·답글 ID, PROFILE은 계정 ID. |
 | reason | string | 예 | 광고·영업/개인정보 요구/부적절한 조언/회사 기밀/욕설 |
 
-선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 모르는 사유·종류는 400, 정지 계정은 403.
+선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 다른 신고와 합쳐 24시간에 20건을 넘으면 429, 모르는 사유·종류는 400, 정지 계정은 403.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

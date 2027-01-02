@@ -7,6 +7,8 @@ import { createShareClient } from '../src/features/share/shareClient.mjs'
 import { canReport, reportText, REPORT_REASONS } from '../src/features/legal/reportReasons.mjs'
 import { readOperator } from '../src/features/legal/operator.mjs'
 import { createCommunityClient } from '../src/features/community/communityClient.mjs'
+import { mentorErrorText } from '../src/features/mentor/mentorClient.mjs'
+import { EN } from '../src/features/i18n/dictionary.mjs'
 
 test('처리 전 신고는 대기이고, 결정 값은 화면 이름으로 보인다', () => {
   assert.equal(isPending({}), true)
@@ -32,6 +34,15 @@ test('회원 신고는 다듬은 사유만, 관리자 처리는 신고자·versi
     ['POST', '/api/communities/c%2F1/posts/p1/report', { reason: '광고' }],
     ['PUT', '/api/admin/moderation/r1', { userId: 'u9', version: 1, action: 'REMOVE' }],
   ])
+})
+
+test('하루 신고 한도는 서버 문구를 신고 창에 그대로 보이고 영어 문구가 있다', () => {
+  const limited = '신고는 하루 20건까지 할 수 있어요. 급하면 문의로 알려 주세요.'
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  assert.match(read('../../backend/src/main/java/kr/timebar/diary/operations/ReportIntake.java'), new RegExp(`RATE_LIMITED, "${limited}"`))
+  assert.equal(mentorErrorText({ status: 429, message: limited }), limited)
+  assert.match(read('../src/components/ReportModal.vue'), /error\.value = e\?\.message[\s\S]*role="alert">\{\{ tr\(error\) \}\}/)
+  assert.equal(EN[limited], "You can report up to 20 times a day. Contact us if it's urgent.")
 })
 
 test('게시판에는 다른 사람 글에만 신고가 있고, 관리자 신고 화면은 서버를 쓰며 시연 탭이 없다', () => {

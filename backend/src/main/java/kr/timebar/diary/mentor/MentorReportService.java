@@ -10,9 +10,9 @@ import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.operations.AdminService;
+import kr.timebar.diary.operations.ReportIntake;
 import kr.timebar.diary.security.CurrentUser;
 import kr.timebar.diary.social.SocialService;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -57,22 +57,24 @@ public class MentorReportService {
     private final MentorProfileService profiles;
     private final MentorStore mentors;
     private final MentorReviewService reviews;
+    private final ReportIntake intake;
     private final FeatureStore store;
     private final JdbcTemplate jdbc;
 
     public MentorReportService(AdminService admin, UserRepository users, MentorContentService content, MentorProfileService profiles,
-                               MentorStore mentors, MentorReviewService reviews, FeatureStore store, JdbcTemplate jdbc) {
+                               MentorStore mentors, MentorReviewService reviews, ReportIntake intake, FeatureStore store, JdbcTemplate jdbc) {
         this.admin = admin;
         this.users = users;
         this.content = content;
         this.profiles = profiles;
         this.mentors = mentors;
         this.reviews = reviews;
+        this.intake = intake;
         this.store = store;
         this.jdbc = jdbc;
     }
 
-    /** 보이는 대상만(404), 남의 것만(400), 한 사람이 한 번만(409) 신고한다. */
+    /** 보이는 대상만(404), 남의 것만(400), 한 사람이 한 번만(409), 다른 신고와 합쳐 하루 20건까지(429) 신고한다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> report(String userId, Map<String, Object> body) {
         var account = users.findByIdForUpdate(userId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
@@ -87,12 +89,10 @@ public class MentorReportService {
         String id = UlidGenerator.newUlid();
         // 신고를 받은 때의 글을 함께 남긴다. 답글의 질문 제목은 남의 글이라 남기지 않고, 프로필은 글이 아니다
         var wording = kind.equals("PROFILE") ? MISSING : target(kind, target.id());
-        try {
-            jdbc.update("INSERT INTO mentor_report (id, target_kind, target_id, reporter_id, reason, reported_title, reported_body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)",
-                id, kind, target.id(), userId, body.get("reason"), kind.equals("POST") ? wording.title() : null, wording.body(), MentorStore.utc(Instant.now()));
-        } catch (DuplicateKeyException e) {
-            throw new ApiException(ErrorCode.CONFLICT, "이미 신고했어요.");
-        }
+        intake.file(userId, "이미 신고했어요.",
+            () -> jdbc.queryForObject("SELECT COUNT(*) FROM mentor_report WHERE target_kind = ? AND target_id = ? AND reporter_id = ?", Integer.class, kind, target.id(), userId) > 0,
+            () -> jdbc.update("INSERT INTO mentor_report (id, target_kind, target_id, reporter_id, reason, reported_title, reported_body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)",
+                id, kind, target.id(), userId, body.get("reason"), kind.equals("POST") ? wording.title() : null, wording.body(), MentorStore.utc(Instant.now())));
         return Map.of("id", id);
     }
 

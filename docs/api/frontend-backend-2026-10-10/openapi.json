@@ -12290,6 +12290,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과. 채팅은 1분 10번 제한도 있다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-implementation-status": "서비스 연결 · 검증 범위 별도",
@@ -16460,6 +16470,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-implementation-status": "서비스 연결 · 검증 범위 별도",
@@ -16731,6 +16751,16 @@
           },
           "409": {
             "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.",
             "content": {
               "application/json": {
                 "schema": {
@@ -26999,7 +27029,7 @@
           "MentorReportController"
         ],
         "summary": "POST /api/mentor/reports",
-        "description": "선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 모르는 사유·종류는 400, 정지 계정은 403.",
+        "description": "선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 다른 신고와 합쳐 24시간에 20건을 넘으면 429, 모르는 사유·종류는 400, 정지 계정은 403.",
         "security": [
           {
             "bearerAuth": []
@@ -27131,6 +27161,16 @@
           },
           "409": {
             "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.",
             "content": {
               "application/json": {
                 "schema": {
@@ -47939,6 +47979,16 @@
           },
           "409": {
             "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.",
             "content": {
               "application/json": {
                 "schema": {
