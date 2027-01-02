@@ -169,9 +169,9 @@ test('로그인하지 않았으면 그리지도 읽지도 않는다', async () =
   assert.deepEqual([view.text(), sent], ['', []])
 })
 
-test('보안 화면: 로그인 목록, 로그아웃, 회원 탈퇴 순서이고 시연 구역이 없다', async () => {
+test('보안 화면: 로그인 목록, 재설정 코드, 로그아웃, 회원 탈퇴 순서이고 시연 구역이 없다', async () => {
   const source = readFileSync(new URL('../src/' + VIEW, import.meta.url), 'utf8')
-  assert.match(source, /<LoginSessionList :key="session\.userId" \/>\s*<SignOutSection \/>\s*<WithdrawalSection :key="session\.userId" \/>\s*<\/section>/)
+  assert.match(source, /<LoginSessionList :key="session\.userId" \/>\s*<ResetCodeSection :key="session\.userId" \/>\s*<SignOutSection \/>\s*<WithdrawalSection :key="session\.userId" \/>\s*<\/section>/)
   const { html } = await mount(VIEW)
   for (const gone of ['새 기기 로그인 알림', '자동 로그아웃', '소셜', '시연', '저장하기', '기기 목록']) assert.ok(!html.includes(gone), gone)
 })

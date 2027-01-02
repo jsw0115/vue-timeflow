@@ -5,7 +5,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { notifications, unreadNotifications, markRead, markAllRead, removeNotification, loadNotifications, notificationState, actOnNotification } from '../../store/people'
-import { actionKind, canAct, canUndoSkip, handledLabel, isActionStale, needsRoutineLookup, relativeLabelIn, relativeTimeIn, shouldClearSkipNotice, staleLabel } from '../../features/notifications/notificationClient.mjs'
+import { actionKind, canAct, canUndoSkip, handledLabel, isActionStale, needsRoutineLookup, relativeLabelIn, relativeTimeIn, shouldClearSkipNotice, staleLabel, titleText } from '../../features/notifications/notificationClient.mjs'
 import { session } from '../../features/auth/session.js'
 import { routines, routineStore } from '../../store/appState'
 import PageActions from '../../components/PageActions.vue'
@@ -38,7 +38,7 @@ const visible = computed(() => {
     if (filters.value.kind !== '전체' && n.kind !== filters.value.kind) return false
     if (filters.value.state === '안 읽음' && n.read) return false
     if (filters.value.state === '읽음' && !n.read) return false
-    if (k && !n.title.includes(k)) return false
+    if (k && !titleText(n, tr).includes(k)) return false
     return true
   })
 })
@@ -101,7 +101,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
       <button class="notif-main" @click="open(n)">
         <span v-if="!n.read" class="unread-dot" aria-hidden="true"></span>
         <span class="tag">{{ tr(n.kind) }}</span>
-        <span><b>{{ n.title }}<span v-if="!n.read" class="unread-label">{{ tr('안 읽음') }}</span></b><small>{{ atText(n) }}</small></span>
+        <span><b>{{ titleText(n, tr) }}<span v-if="!n.read" class="unread-label">{{ tr('안 읽음') }}</span></b><small>{{ atText(n) }}</small></span>
       </button>
       <template v-if="canAct(n)">
         <template v-if="actionKind(n) === 'routine'">

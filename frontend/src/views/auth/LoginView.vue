@@ -128,7 +128,7 @@ async function setNewPassword() {
     changed.value = '새 비밀번호로 로그인해 주세요. 재설정 코드는 새로 받아 주세요.'
   } catch (error) {
     const texts = fields.value.refuse(error)
-    if (error.status === 401) restart(texts.at(-1))
+    if (error.status === 401) restart(texts[texts.length - 1])
     else refusals.value = texts
   } finally { busy.value = false }
 }

@@ -92,7 +92,7 @@ const refused = computed(() => {
 const errorOf = (key) => (tried.value && problems.value[key]) || refused.value[key]
 const outcome = computed(() => {
   const { status, code, message } = passwordChange.result ?? {}
-  if (status === 'changed') return { tone: 'success', icon: 'success', text: tr('비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.') }
+  if (status === 'changed') return { tone: 'success', icon: 'success', text: [tr('비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.'), session.role !== 'ADMIN' && tr('재설정 코드는 새로 받아 주세요.')].filter(Boolean).join(' ') }
   if (status === 'unknown') return { tone: 'warning', icon: 'warning', text: tr('결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.') }
   if (status === 'refused' && !Object.keys(refused.value).length) return { tone: 'danger', icon: 'alert', text: code === 409 ? tr('비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.') : code === 400 ? `${tr('비밀번호를 바꾸지 못했어요.')} ${tr(message)}` : tr(message) }
   return null
