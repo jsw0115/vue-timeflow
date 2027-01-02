@@ -3561,6 +3561,10 @@
       "table": "planner_item"
     },
     {
+      "file": "backend/src/main/java/kr/timebar/diary/planner/preferences/PlannerPreferenceEntity.java",
+      "table": "planner_preference"
+    },
+    {
       "file": "backend/src/main/java/kr/timebar/diary/routine/RoutineEntity.java",
       "table": "routine"
     },
@@ -3571,6 +3575,10 @@
     {
       "file": "backend/src/main/java/kr/timebar/diary/task/TaskEntity.java",
       "table": "task"
+    },
+    {
+      "file": "backend/src/main/java/kr/timebar/diary/task/checklist/TaskChecklistItemEntity.java",
+      "table": "task_checklist_item"
     }
   ]
 }

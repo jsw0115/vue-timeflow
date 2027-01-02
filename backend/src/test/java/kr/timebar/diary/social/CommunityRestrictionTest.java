@@ -76,6 +76,15 @@ class CommunityRestrictionTest {
         restrict(member);
         assertEquals(ErrorCode.COMMUNITY_RESTRICTED, assertThrows(ApiException.class, () -> chat.requireCommunityWritable(member)).errorCode());
         assertDoesNotThrow(() -> chat.requireCommunityWritable(friend));
+        assertDoesNotThrow(() -> chat.requireCommunityJoinable(friend));
+        assertTrue(assertThrows(ApiException.class, () -> chat.requireCommunityJoinable(member)).getMessage().matches("커뮤니티 이용이 정지된 동안에는 커뮤니티 방에 참여할 수 없어요\\. \\(\\d+월 \\d+일까지\\)"));
+        assertEquals(Set.of(member), chat.communityRestricted(List.of(member, friend)));
+        assertEquals(Set.of(), chat.communityRestricted(List.of()));
+        jdbc.update("UPDATE community_sanction SET kind = 'BAN', ends_at = NULL WHERE user_id = ?", member);
+        assertEquals("커뮤니티 이용이 정지된 동안에는 커뮤니티 방에 참여할 수 없어요.", assertThrows(ApiException.class, () -> chat.requireCommunityJoinable(member)).getMessage());
+        assertEquals(Set.of(member), chat.communityRestricted(List.of(member)));
+        jdbc.update("UPDATE community_sanction SET kind = 'WARN' WHERE user_id = ?", member);
+        assertEquals(Set.of(), chat.communityRestricted(List.of(member)));
     }
 
     @Test void anEndedSuspensionStopsNothing() {

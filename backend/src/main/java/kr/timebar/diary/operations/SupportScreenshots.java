@@ -343,8 +343,10 @@ public class SupportScreenshots {
         jdbc.update("DELETE FROM support_screenshot WHERE content IS NULL AND created_at <= ?", utc(now.minus(DAY)));
     }
 
+    /** 주인에게 보일 문의. 정해 둔 칸에 볼 수 있는 스크린샷 장수를 더한다. */
     static Map<String, Object> counted(Map<String, Object> ticket, int count) {
         var row = new LinkedHashMap<>(ticket);
+        row.keySet().retainAll(SettingsService.MY_TICKET);
         row.put("screenshotCount", count);
         return row;
     }

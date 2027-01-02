@@ -25,6 +25,11 @@ export const restrictionText = ({ endsAt }, tr, locale) => (endsAt
   ? tr('커뮤니티 이용이 제한됐어요. {date}까지 글과 댓글을 쓸 수 없어요.', { date: formatDate(endsAt, locale, { month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' }) })
   : tr('커뮤니티 이용이 제한됐어요. 글과 댓글을 쓸 수 없어요.'))
 
+/** 커뮤니티 방의 같이 하기 참여 단추에 붙이는 안내(DEC-371). 서버의 403 문구와 같다. */
+export const joinRestrictionText = ({ endsAt }, tr, locale) => (endsAt
+  ? tr('커뮤니티 이용이 정지된 동안에는 커뮤니티 방에 참여할 수 없어요. ({date}까지)', { date: formatDate(endsAt, locale, { month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' }) })
+  : tr('커뮤니티 이용이 정지된 동안에는 커뮤니티 방에 참여할 수 없어요.'))
+
 /** 화면을 열 때마다 다시 읽는다. blocked는 막힌 단추에 v-bind로 넣고, 누르기와 보내기는 restricted로 막는다. */
 export function useRestriction(describedby = RESTRICTION_ID) {
   watch(() => session.userId, load, { immediate: true })

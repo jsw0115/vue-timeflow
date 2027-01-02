@@ -84,7 +84,7 @@ const current=JSON.parse(readFileSync(path.join(apiDir,'current-operations.json'
 let sourceOperations
 generateCurrent(root,(file,text)=>{if(file.endsWith('current-operations.json'))sourceOperations=JSON.parse(text)})
 assert(JSON.stringify(current)===JSON.stringify(sourceOperations),'Current controller inventory differs from source; regenerate --current-only')
-assert(current.filter(o=>o.stub).length===52,'Stub count differs from source baseline')
+assert(!current.some(o=>o.stub),'Contract-only stub endpoint found')
 const schema=JSON.parse(readFileSync(path.join(root,'docs/design/current-schema.json'),'utf8'))
 assert(schema.tables.length===37,'DDL table count changed; review extraction')
 for(const t of schema.tables)assert(t.columns.length>0&&t.pk,'Missing columns/PK '+t.name)

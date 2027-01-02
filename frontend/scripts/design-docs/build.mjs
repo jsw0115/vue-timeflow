@@ -30,7 +30,7 @@ generateCurrent(root, (file, value) => {
   if (file.endsWith('current-operations.json')) currentOperations = JSON.parse(value)
 })
 const currentCount = currentOperations.length
-const chatCount = currentOperations.filter(operation => operation.controller === 'ChatController').length
+const chatCount = currentOperations.filter(operation => operation.route.startsWith('/api/chat/')).length
 const json=value=>JSON.stringify(value,null,2)
 const cell=value=>String(value??'—').replaceAll('|','&#124;').replaceAll('\n',' ')
 const resolve=s=>s?.$ref?schemas[s.$ref.split('/').at(-1)]:s
@@ -165,7 +165,7 @@ if(new Set(endpoints.map(e=>e.id)).size!==endpoints.length) throw Error('Duplica
 output('docs/api-info/openapi.target.json',json(spec))
 let catalog='# 전체 목표 API 목록\n\n기준 2026-09-26 설계 · 구현 상태 갱신 '+API_DOCUMENT_DATE+' · 전부 설계/미구현. 기존 '+oldIds.length+'개 범위 보존, 추가 '+(endpoints.length-oldIds.length)+'개, 총 '+endpoints.length+'개. 앞부분은 /api/v1.\n\n| ID | Method | Path | 기능 | 상세 문서 | 구현 상태 |\n|---|---|---|---|---|---|\n'
 for(const e of endpoints) catalog+=`| ${e.id} | ${e.method} | ${e.path} | ${e.summary} | [${groups[e.group][1]}](${groups[e.group][0]}.md#${e.id.toLowerCase()}) | 설계 · 미구현 |\n`
-catalog=catalog.replace('\n\n',`\n\n> ${API_DOCUMENT_DATE} 현재 구현은 [${currentCount}개 소스 API 목록](../api/current-api-inventory.md)을 따른다. [채팅 ${chatCount}개](../chat/api/catalog.md) 및 [Redis 연동 목록](../chat/redis/api-catalog.md)은 /api/chat 기준으로 별도 관리한다. 아래 ${endpoints.length}개는 /api/v1 목표 계약이며 구현 API 수와 합산하지 않는다.\n\n`)
+catalog=catalog.replace('\n\n',`\n\n> 현재 구현은 [${currentCount}개 소스 API 목록](../api/current-api-inventory.md)을 따른다. [채팅 ${chatCount}개](../chat/api/catalog.md) 및 [Redis 연동 목록](../chat/redis/api-catalog.md)은 /api/chat 기준으로 별도 관리한다. 아래 ${endpoints.length}개는 /api/v1 목표 계약이며 구현 API 수와 합산하지 않는다.\n\n`)
 output('docs/api-info/catalog.md',catalog)
 for(const [index,[filename,label]] of groups.entries()) {
   const list=endpoints.filter(e=>e.group===index)

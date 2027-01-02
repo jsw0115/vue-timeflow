@@ -10,9 +10,11 @@ import kr.timebar.diary.operations.SanctionGate;
 import kr.timebar.diary.social.SocialService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 @Component
 @ConditionalOnProperty(name = "app.chat.enabled", havingValue = "true")
@@ -34,4 +36,6 @@ public class CoreChatIdentity implements ChatIdentity {
     @Override public boolean blocked(String userId, String otherId) { return social.blocked(userId, otherId); }
     @Override public List<String> blockedWith(String userId) { return social.blockedWith(userId); }
     @Override public void requireCommunityWritable(String userId) { gate.requireWritable(userId); }
+    @Override public void requireCommunityJoinable(String userId) { gate.requireJoinable(userId); }
+    @Override public Set<String> communityRestricted(Collection<String> userIds) { return gate.restricted(userIds); }
 }

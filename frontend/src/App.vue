@@ -221,7 +221,7 @@ function onShortcut(e) {
       break
     case 'search':
     case 'create':
-      // 본문에 포커스가 없을 때 키로 열었으면, 닫을 때 같은 일을 하는 헤더 버튼으로 포커스가 돌아오게 한다
+      // 포커스가 풀려 있을 때 키로 열었으면(화면을 옮긴 뒤에는 본문이 받아 두므로 본문으로 돌아간다), 닫을 때 같은 일을 하는 헤더 버튼으로 포커스가 돌아오게 한다
       // 헤더가 화면 밖으로 밀렸으면 옮기지 않는다. 포커스가 본문을 맨 위로 끌어올려 보던 위치를 잃는다
       if (document.activeElement === document.body) {
         const opener = document.querySelector(action === 'search' ? '.header-search' : '.header-create')
@@ -251,7 +251,7 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- 앱 셸 밖 화면(로그인·안내·약관·공개 포트폴리오)도 본문 영역(main) 안에 둔다(IMP-023) -->
-  <main v-if="isBare" class="bare-main"><router-view /></main>
+  <main v-if="isBare" id="main-content" class="bare-main" tabindex="-1"><router-view /></main>
   <div v-else class="app-shell">
     <!-- 본문 바로가기(BUG-013): 첫 Tab에서 보이고, 누르면 내비게이션을 건너뛰어 본문으로 초점을 옮긴다. 해시 주소를 바꾸지 않는다 -->
     <a class="skip-link" href="#main-content" :lang="locale" @click.prevent="skipToMain">{{ t('skipToContent') }}</a>

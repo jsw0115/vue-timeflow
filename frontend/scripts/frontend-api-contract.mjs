@@ -303,7 +303,7 @@ const custom = {
 }
 // 문의 접수·내 문의 목록의 항목. 답변 상태(status·reply·answeredAt)는 답한 뒤에만 있다
 const ticketProgress = { stage: { type: 'string', enum: ['', 'REPRODUCED', 'FIXING', 'RELEASED', 'REVIEWING', 'PLANNED', 'APPLIED'], description: '운영자가 적은 처리 단계. 없으면 빠지거나 빈 글자다.' }, answeredAt: { type: 'string', format: 'date-time', description: '답변 완료가 된 때. 답변 완료가 아니거나 시각을 남기기 전에 답한 문의에는 없다.' } }
-schemas.SupportTicket = { ...schemas.TICKETResponse, properties: { ...schemas.TICKETResponse.properties, ...ticketProgress, screenshotCount: { ...integer(0, 3), description: '아직 볼 수 있는 스크린샷 장수. 지웠거나 만료된 것은 빠진다.' } } }
+schemas.SupportTicket = { ...schemas.TICKETResponse, additionalProperties: false, properties: { ...schemas.TICKETResponse.properties, status: choice('OPEN', 'IN_PROGRESS', 'ANSWERED', 'HOLD'), reply: string(20000), ...ticketProgress, screenshotCount: { ...integer(0, 3), description: '아직 볼 수 있는 스크린샷 장수. 지웠거나 만료된 것은 빠진다.' } } }
 // 관리자가 보는 문의. 그림 내용은 싣지 않고 파일 경로로 하나씩 받는다
 schemas.AdminTicket = { ...schemas.TICKETResponse, properties: { ...schemas.TICKETResponse.properties, ...ticketProgress, ownerId: string(36),
   severity: { type: 'string', enum: ['', 'BLOCKER', 'ERROR', 'ANNOYANCE', 'TEXT'] }, duplicateOf: { ...string(26), description: '대표 문의 ID. 묶이지 않았거나 대표가 없어졌으면 빈 글자다.' }, ref: string(12), duplicateCount: { ...integer(0), description: '이 문의에 묶인 문의 수.' },
@@ -751,6 +751,7 @@ for (const operation of operations) {
   const reportRoute = key === 'POST /api/mentor/reports' || operation.method === 'POST' && operation.route.endsWith('/report')
   const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 413: '파일이나 요청 전체가 서버 상한(11 MiB)을 넘음. 앞단 프록시가 답하면 본문이 JSON이 아닐 수 있어 상태 코드로 판단한다.', 429: focusRoute ? '계정당 분당 한도 초과(읽기 60, PUT 30, DELETE 30).' : ticketRoute ? '스크린샷 24시간 10장 또는 10분 20번 한도 초과, 또는 같은 계정의 앞 요청을 처리하는 중.' : dailyRoute ? '하루 질문 한도 초과.' : reportRoute ? '최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.' + (operation.route.startsWith('/api/chat/') ? ' 채팅은 1분 10번 제한도 있다.' : '') : '열린 채팅 창 한도 초과.', 503: ticketRoute ? '그림을 처리하는 요청이 몰림. 잠시 뒤 다시 보낸다.' : '외부 제공자 및 어댑터 미설정.',
     ...(restrictedRoutes.has(key) ? { 403: '역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).' } : {}),
+    ...(key === 'PUT /api/focus/rooms/{roomId}' ? { 403: '사용할 수 없는 계정, 또는 커뮤니티 이용 제한 중 커뮤니티 방 참여(문구에 끝나는 날). 그 방의 참여도 끝난다.' } : {}),
     ...(challengeRoute ? { 401: '확인표가 끝났거나 무효(10분, 비밀번호·역할 변경 등). 비밀번호부터 다시 로그인한다.' } : {}),
     ...(temporaryReset ? { 401: '확인표나 임시 비밀번호가 끝났거나 무효. 비밀번호부터 다시 로그인한다.' } : {}),
     ...(loginRoute ? { 429: '같은 접속 주소의 로그인 실패가 10분 50번을 넘음.' } : {}),

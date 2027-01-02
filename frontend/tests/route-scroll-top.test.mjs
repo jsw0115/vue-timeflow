@@ -1,4 +1,4 @@
-// 라우트 path가 바뀔 때만 본문(#main-content)과 window를 맨 위로 올리는지, 그래서 환경설정이 따로 올리지 않는지 검사한다.
+// 라우트 path가 바뀔 때만 본문(#main-content)과 window를 맨 위로 올리고 잃은 포커스만 본문에 두는지, 그래서 환경설정이 따로 올리지 않는지 검사한다.
 import test, { beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -24,7 +24,7 @@ test('path가 바뀌면 본문과 window를 맨 위로 한 번씩 올린다', as
   assert.deepEqual(calls, [['main-content', { top: 0 }], ['window', { top: 0 }]])
 })
 
-// 로그인·가입·시작 설정·약관에는 #main-content가 없고 window가 스크롤된다
+// 본문이 아직 없어도 window는 스크롤된다
 test('본문 상자가 없는 화면에서도 window를 올린다', async () => {
   globalThis.document.getElementById = () => null
   await router.push('/onboarding')
@@ -50,6 +50,60 @@ test('window·document가 없거나 scrollTo가 없는 환경(Node)에서도 던
   assert.doesNotThrow(move)
   delete globalThis.window
   assert.doesNotThrow(move)
+})
+
+/** 이동 전 포커스와 새 본문을 꾸민다. moved는 본문이 포커스를 받은 방식이다. */
+function focusPage(active) {
+  const body = {}, moved = []
+  const main = { focus: (options) => { moved.push(options); doc.activeElement = main } }
+  const doc = { body, activeElement: active === 'body' ? body : active, getElementById: () => main }
+  globalThis.document = doc
+  return { doc, body, main, moved }
+}
+const settled = () => new Promise(setImmediate)
+
+test('누른 요소가 사라졌으면 화면을 옮긴 뒤 본문에 포커스를 둔다', async () => {
+  for (const active of ['body', null]) {
+    const { moved } = focusPage(active)
+    await router.push(active ? '/tasks' : '/notes')
+    await settled()
+    assert.deepEqual(moved, [{ preventScroll: true }])
+  }
+})
+
+test('남아 있는 요소의 포커스, 쿼리만 바뀐 이동, 막힌 이동은 건드리지 않는다', async () => {
+  const link = {}, kept = focusPage(link)
+  await router.push('/tasks')
+  await settled()
+  assert.equal(kept.doc.activeElement, link)
+  const { moved } = focusPage('body')
+  await router.push('/tasks?tab=done')
+  const allow = router.beforeEach(() => false)
+  await router.push('/stats')
+  allow()
+  await settled()
+  assert.deepEqual(moved, [])
+})
+
+test('첫 진입은 포커스를 옮기지 않는다', async () => {
+  const { moved } = focusPage('body')
+  const fresh = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', component: {} }] })
+  fresh.afterEach(scrollTopOnPathChange)
+  await fresh.push('/stats')
+  await settled()
+  assert.deepEqual(moved, [])
+})
+
+test('화면의 감시자가 nextTick 뒤에 옮긴 포커스가 먼저다', async () => {
+  const { doc, body, moved } = focusPage('body'), row = {}
+  let seen
+  const stop = watch(() => router.currentRoute.value.path, async () => { await nextTick(); seen = doc.activeElement; doc.activeElement = row })
+  await router.push('/tasks')
+  await settled()
+  stop()
+  assert.equal(seen, body, '감시자는 아직 풀린 포커스를 본다')
+  assert.equal(doc.activeElement, row)
+  assert.deepEqual(moved, [])
 })
 
 test('앱 라우터가 afterEach에 등록한다', () => {

@@ -12,11 +12,12 @@ import { apiRequest } from '../../features/auth/apiRequest.js'
 import { session } from '../../features/auth/session.js'
 import { chatApi } from '../../features/chat/api/chatApi'
 import { chat, loadRooms, onChatSignal, startChat, stopChat } from '../../features/chat/model/chatStore'
+import { joinRestrictionText, restriction, useRestriction } from '../../features/community/restriction.mjs'
 import { createFocusRoomClient } from '../../features/focus/focusRoomClient.mjs'
 import { shareClient } from '../../features/share/share.js'
 import { shareErrorText } from '../../features/share/shareClient.mjs'
 import { formatMinutes } from '../../features/stats/statsClient.mjs'
-import { tr } from '../../store/locale'
+import { bodyLocale, tr } from '../../store/locale'
 
 const props = defineProps({
   // useRecording의 진행 중 기록과 방금 끝낸 기록
@@ -43,6 +44,9 @@ let sent = '', sending = null
 const options = computed(() => (extra.value && !chat.rooms.some(room => room.id === extra.value.id) ? [...chat.rooms, extra.value] : chat.rooms))
 const joinedHere = computed(() => !!viewed.value && joined.value === viewed.value)
 const hiddenHere = computed(() => joinedHere.value && !list.value.participants.some(person => person.userId === session.userId))
+// 커뮤니티 이용이 제한된 동안 커뮤니티 방에는 참여할 수 없다(DEC-371). 제한을 읽지 못했으면 단추를 켜 두고 서버 문구를 보인다
+const { restricted, blocked } = useRestriction('focus-join-restricted')
+const barred = computed(() => restricted.value && !joinedHere.value && !!options.value.find(room => room.id === viewed.value)?.communityId)
 const time = (seconds) => (seconds < 60 ? tr('1분 미만') : formatMinutes(Math.floor(seconds / 60), tr))
 
 // 화면을 연 뒤에 끝낸 기록만 본다
@@ -171,7 +175,7 @@ function sync() {
       if (at === view && viewed.value === room) { reads += 1; failed.value = false; apply(result) }
     } catch (error) {
       // 통신 실패·429·503은 다음 주기에 다시 보낸다
-      if (mine !== account || ![404, 409].includes(error.status)) return false
+      if (mine !== account || ![403, 404, 409].includes(error.status)) return false
       sent = key
       await recheck().catch(() => {})
     }
@@ -184,7 +188,7 @@ function sync() {
 }
 async function toggle() {
   const room = viewed.value, leaving = joinedHere.value, mine = account
-  if (busy.value || !room || (!leaving && props.inputError)) return
+  if (busy.value || !room || (!leaving && (props.inputError || barred.value))) return
   busy.value = true; problem.value = ''; notice.value = ''; view += 1
   try {
     await sending
@@ -318,7 +322,8 @@ onBeforeUnmount(() => {
         <p v-if="hiddenHere">{{ tr('타이머를 시작하면 다시 보여요') }}</p>
         <p v-if="!joinedHere" class="form-note">{{ tr('이 방 구성원에게 닉네임, 집중·쉼, 기록한 시간이 보여요. 참여하지 않은 구성원도 볼 수 있어요. 타이머 제목은 보이지 않아요.') }}</p>
         <p class="form-note">{{ tr('앱을 닫거나 로그아웃해도, 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 보여요(참여한 지 12시간까지). 끝낸 지 15분이 지나면 숨겨지지만 참여는 남아 있어요. 참여한 지 12시간 안에 집중 화면에서 타이머를 시작하거나, 다른 화면에서 시작한 타이머가 있는 채로 집중 화면을 열거나 돌아오면 다시 보여요. 바로 사라지려면 \'참여 끝내기\'를 누르세요. 타이머는 계속 돌아요.') }}</p>
-        <TbButton block :variant="joinedHere ? 'secondary' : 'primary'" :loading="busy" :disabled="!joinedHere && !!inputError" @click="toggle">{{ joinedHere ? tr('참여 끝내기') : !active ? tr('타이머 시작하고 참여') : joined ? tr('이 방으로 옮기기') : tr('참여하기') }}</TbButton>
+        <TbButton block :variant="joinedHere ? 'secondary' : 'primary'" :loading="busy" :disabled="!joinedHere && (!!inputError || barred)" v-bind="barred ? blocked : {}" @click="toggle">{{ joinedHere ? tr('참여 끝내기') : !active ? tr('타이머 시작하고 참여') : joined ? tr('이 방으로 옮기기') : tr('참여하기') }}</TbButton>
+        <p v-if="barred" id="focus-join-restricted" class="form-note">{{ joinRestrictionText(restriction, tr, bodyLocale) }}</p>
       </template>
       <p v-if="problem" class="form-error" role="alert">{{ tr(problem) }}</p>
     </template>

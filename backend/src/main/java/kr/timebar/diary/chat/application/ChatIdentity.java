@@ -1,8 +1,10 @@
 package kr.timebar.diary.chat.application;
 
 import kr.timebar.diary.chat.domain.ChatModels.Person;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** Only this port crosses the core identity boundary. No chat SQL references core tables. */
 public interface ChatIdentity {
@@ -14,4 +16,8 @@ public interface ChatIdentity {
     List<String> blockedWith(String userId);
     /** 커뮤니티 이용이 제한된 계정이면 403이다. 커뮤니티 채팅방에 쓸 때만 부른다. */
     void requireCommunityWritable(String userId);
+    /** 커뮤니티 이용이 제한된 계정이면 403이다. 커뮤니티 방의 같이 하기에 참여할 때 부른다(DEC-371). */
+    void requireCommunityJoinable(String userId);
+    /** 이 가운데 커뮤니티 이용이 제한된 계정. */
+    Set<String> communityRestricted(Collection<String> userIds);
 }

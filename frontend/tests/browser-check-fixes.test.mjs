@@ -185,7 +185,7 @@ test('BUG-017 미리보기 시험은 의존성 탐색을 꺼서 vite.close()가 
 
 test('IMP-023 앱 셸 밖 화면도 main 안에 있고, 안내 화면 3곳은 h1, 떠 있는 채팅 창 제목은 다른 화면 위에서 h2다', () => {
   const app = read('App.vue')
-  assert.match(app, /<main v-if="isBare" class="bare-main"><router-view \/><\/main>/)
+  assert.match(app, /<main v-if="isBare" id="main-content" class="bare-main" tabindex="-1"><router-view \/><\/main>/)
   const css = read('styles.css')
   assert.match(css, /main\.bare-main\{width:auto;height:auto;padding:0;margin:0;overflow:visible;flex:none\}/)
   assert.match(css, /main:not\(\.chat-shell,\.bare-main\)>\*\{max-width:var\(--content-max\)/)

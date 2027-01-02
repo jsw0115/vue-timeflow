@@ -19,7 +19,7 @@ watchEffect(() => { if (typeof document !== 'undefined' && route.meta.bare) docu
 
 <template>
   <!-- 첫 이동이 끝나기 전(matched 없음)에도 관리자 셸을 잠깐 그리지 않는다 -->
-  <main v-if="route.meta.bare || !route.matched.length" class="bare-main"><router-view /></main>
+  <main v-if="route.meta.bare || !route.matched.length" id="main-content" class="bare-main" tabindex="-1"><router-view /></main>
   <AdminApp v-else />
   <TbConfirmHost />
 </template>

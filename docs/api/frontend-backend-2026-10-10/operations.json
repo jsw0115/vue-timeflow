@@ -12042,7 +12042,7 @@
     "status": 200,
     "responseType": "List<PlannerItem>",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {
@@ -12068,7 +12068,7 @@
     "status": 201,
     "responseType": "PlannerItem",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "requestSchema": {
@@ -12099,7 +12099,7 @@
     "status": 204,
     "responseType": "void",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {},
@@ -12125,7 +12125,7 @@
     "status": 200,
     "responseType": "PlannerItem",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "requestSchema": {
@@ -12162,7 +12162,7 @@
     "status": 200,
     "responseType": "PlannerItem",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {

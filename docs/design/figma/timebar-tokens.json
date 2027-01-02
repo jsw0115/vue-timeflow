@@ -4,832 +4,321 @@
     "generator": "docs/design/figma/generate-figma-data.mjs",
     "sources": [
       "frontend/src/design-system/tokens.css",
-      "frontend/src/store/theme.js",
-      "frontend/src/utils/colorTheme.mjs",
+      "frontend/src/features/settings/themeAccount.mjs",
+      "frontend/src/views/settings/SettingsThemeView.vue",
       "frontend/src/components/icons/iconPaths.mjs",
       "frontend/src/components/brand/BrandMark.vue",
       "frontend/src/router/index.js",
       "frontend/src/router/settingsSections.js",
       "frontend/src/features/start/personas.mjs",
+      "frontend/src/shell/destinations.mjs",
       "DESIGN.md"
     ],
-    "defaultSurface": "light",
-    "defaultAccent": "forest"
+    "defaultMode": "light"
   },
-  "surfaces": {
+  "modes": {
     "light": {
       "label": "라이트",
-      "desc": "따뜻한 종이색 바탕의 기본 화면"
+      "desc": "밝은 바탕의 기본 화면",
+      "color": {
+        "disabled-fg": "#5e605c",
+        "disabled-bg": "#efefed",
+        "canvas": "#f7f7f6",
+        "surface": "#ffffff",
+        "surface-sunken": "#efefed",
+        "surface-raised": "#ffffff",
+        "line": "#e4e4e1",
+        "line-strong": "#7a7c78",
+        "ink": "#18191a",
+        "ink-2": "#2e302d",
+        "muted": "#5e605c",
+        "plan": "#8a8c88",
+        "plan-fill": "#f1f1ef",
+        "signal": "#b8430c",
+        "signal-hover": "#9e3807",
+        "signal-tint": "#fbede6",
+        "on-ink": "#ffffff",
+        "on-signal": "#ffffff",
+        "success": "#1f7a4d",
+        "warning": "#8a5a00",
+        "danger": "#a3123f",
+        "info": "#2456a6",
+        "cat-slate": "#4a6274",
+        "cat-sage": "#4f7a62",
+        "cat-ochre": "#8a6a3c",
+        "cat-rose": "#9e5470",
+        "cat-violet": "#62559a",
+        "cat-teal": "#2f7672"
+      }
     },
     "dark": {
       "label": "다크",
-      "desc": "어두운 곳에서 눈부심을 줄여요"
-    },
-    "sepia": {
-      "label": "세피아",
-      "desc": "종이와 잉크처럼 따뜻한 화면"
+      "desc": "어두운 곳에서 눈부심을 줄여요",
+      "color": {
+        "disabled-fg": "#a3a59f",
+        "disabled-bg": "#0b0c0b",
+        "canvas": "#111211",
+        "surface": "#1a1b1a",
+        "surface-sunken": "#0b0c0b",
+        "surface-raised": "#222321",
+        "line": "#2a2c2a",
+        "line-strong": "#7e817c",
+        "ink": "#f2f2ef",
+        "ink-2": "#d6d7d2",
+        "muted": "#a3a59f",
+        "plan": "#8a8c88",
+        "plan-fill": "#222321",
+        "signal": "#ff7a45",
+        "signal-hover": "#ff9467",
+        "signal-tint": "#2a1a12",
+        "on-ink": "#111211",
+        "on-signal": "#111211",
+        "success": "#4fc28a",
+        "warning": "#e0a040",
+        "danger": "#ffb3c6",
+        "info": "#7aa7f0",
+        "cat-slate": "#8fa7ba",
+        "cat-sage": "#8db89f",
+        "cat-ochre": "#c9a673",
+        "cat-rose": "#d696ae",
+        "cat-violet": "#a99ddb",
+        "cat-teal": "#7bbdb8"
+      }
     },
     "contrast": {
       "label": "고대비",
-      "desc": "글자와 경계를 가장 또렷하게"
-    }
-  },
-  "accents": {
-    "forest": {
-      "label": "포레스트",
-      "desc": "차분함 · 성장 · 균형",
-      "seed": "#2f5d46"
-    },
-    "ink": {
-      "label": "잉크",
-      "desc": "집중 · 신뢰 · 절제",
-      "seed": "#243b53"
-    },
-    "plum": {
-      "label": "플럼",
-      "desc": "사색 · 창의 · 개성",
-      "seed": "#5b2f4d"
-    },
-    "clay": {
-      "label": "클레이",
-      "desc": "따뜻함 · 안정 · 온기",
-      "seed": "#7a4327"
-    },
-    "moss": {
-      "label": "모스",
-      "desc": "자연 · 고요 · 지속성",
-      "seed": "#3f4d24"
-    }
-  },
-  "themes": {
-    "forest": {
-      "light": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#faf9f6",
-          "surface": "#f3f0e9",
-          "card": "#ffffff",
-          "foreground": "#242721",
-          "body": "#41463f",
-          "muted": "#62675f",
-          "hairline": "#e1ddd4",
-          "control-border": "#767b72",
-          "accent": "#2f5d46",
-          "accent-hover": "#254a38",
-          "on-accent": "#ffffff",
-          "data": "#4e7963",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#eaefed",
-          "divider": "#e1ddd4",
-          "text-disabled": "#62675f",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "dark": {
-        "adjusted": true,
-        "color": {
-          "canvas": "#171b18",
-          "surface": "#222822",
-          "card": "#292f29",
-          "foreground": "#f4f2ec",
-          "body": "#d7dbd3",
-          "muted": "#b8c0b7",
-          "hairline": "#3b443d",
-          "control-border": "#7e8c80",
-          "accent": "#6ab48f",
-          "accent-hover": "#7dbe9e",
-          "on-accent": "#171b18",
-          "data": "#62997d",
-          "on-data": "#171b18",
-          "status-success": "#52a571",
-          "status-warning": "#c08c39",
-          "status-danger": "#d17e7a",
-          "status-info": "#6d99b8",
-          "accent-soft": "#303c33",
-          "divider": "#3b443d",
-          "text-disabled": "#b8c0b7",
-          "content-sage": "#8fb5a0",
-          "content-slate": "#9db1c2",
-          "content-steel": "#a3b8cb",
-          "content-ochre": "#cfae7c",
-          "content-rose": "#d69bb0"
-        }
-      },
-      "sepia": {
-        "adjusted": true,
-        "color": {
-          "canvas": "#f4ebdd",
-          "surface": "#ebddca",
-          "card": "#fbf6ed",
-          "foreground": "#30291f",
-          "body": "#4b4133",
-          "muted": "#685847",
-          "hairline": "#d4c3ab",
-          "control-border": "#82715d",
-          "accent": "#2c5641",
-          "accent-hover": "#224332",
-          "on-accent": "#ffffff",
-          "data": "#4a735e",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#7f5d25",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#e6e6dc",
-          "divider": "#d4c3ab",
-          "text-disabled": "#685847",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "contrast": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#ffffff",
-          "surface": "#f0f0f0",
-          "card": "#ffffff",
-          "foreground": "#000000",
-          "body": "#1f1f1f",
-          "muted": "#404040",
-          "hairline": "#bdbdbd",
-          "control-border": "#767676",
-          "accent": "#2f5d46",
-          "accent-hover": "#254a38",
-          "on-accent": "#ffffff",
-          "data": "#476e5a",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#eaefed",
-          "divider": "#bdbdbd",
-          "text-disabled": "#404040",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
+      "desc": "글자와 경계를 가장 또렷하게",
+      "color": {
+        "disabled-fg": "#3a3a3a",
+        "disabled-bg": "#ebebeb",
+        "canvas": "#ffffff",
+        "surface": "#ffffff",
+        "surface-sunken": "#ebebeb",
+        "surface-raised": "#ffffff",
+        "line": "#000000",
+        "line-strong": "#000000",
+        "ink": "#000000",
+        "ink-2": "#2e302d",
+        "muted": "#3a3a3a",
+        "plan": "#000000",
+        "plan-fill": "#f1f1ef",
+        "signal": "#b23c00",
+        "signal-hover": "#9e3807",
+        "signal-tint": "#fbede6",
+        "on-ink": "#ffffff",
+        "on-signal": "#ffffff",
+        "success": "#0a5c34",
+        "warning": "#6b4500",
+        "danger": "#8a0f33",
+        "info": "#0a3f8f",
+        "cat-slate": "#4a6274",
+        "cat-sage": "#4f7a62",
+        "cat-ochre": "#8a6a3c",
+        "cat-rose": "#9e5470",
+        "cat-violet": "#62559a",
+        "cat-teal": "#2f7672"
       }
     },
-    "ink": {
-      "light": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#faf9f6",
-          "surface": "#f3f0e9",
-          "card": "#ffffff",
-          "foreground": "#242721",
-          "body": "#41463f",
-          "muted": "#62675f",
-          "hairline": "#e1ddd4",
-          "control-border": "#767b72",
-          "accent": "#243b53",
-          "accent-hover": "#1b2d3f",
-          "on-accent": "#ffffff",
-          "data": "#415870",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#e9ebee",
-          "divider": "#e1ddd4",
-          "text-disabled": "#62675f",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "dark": {
-        "adjusted": true,
-        "color": {
-          "canvas": "#171b18",
-          "surface": "#222822",
-          "card": "#292f29",
-          "foreground": "#f4f2ec",
-          "body": "#d7dbd3",
-          "muted": "#b8c0b7",
-          "hairline": "#3b443d",
-          "control-border": "#7e8c80",
-          "accent": "#87a8cb",
-          "accent-hover": "#9bb7d4",
-          "on-accent": "#171b18",
-          "data": "#728fad",
-          "on-data": "#171b18",
-          "status-success": "#52a571",
-          "status-warning": "#c08c39",
-          "status-danger": "#d17e7a",
-          "status-info": "#6d99b8",
-          "accent-soft": "#323b39",
-          "divider": "#3b443d",
-          "text-disabled": "#b8c0b7",
-          "content-sage": "#8fb5a0",
-          "content-slate": "#9db1c2",
-          "content-steel": "#a3b8cb",
-          "content-ochre": "#cfae7c",
-          "content-rose": "#d69bb0"
-        }
-      },
-      "sepia": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#f4ebdd",
-          "surface": "#ebddca",
-          "card": "#fbf6ed",
-          "foreground": "#30291f",
-          "body": "#4b4133",
-          "muted": "#685847",
-          "hairline": "#d4c3ab",
-          "control-border": "#82715d",
-          "accent": "#243b53",
-          "accent-hover": "#1b2d3f",
-          "on-accent": "#ffffff",
-          "data": "#415870",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#7f5d25",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#e6e3de",
-          "divider": "#d4c3ab",
-          "text-disabled": "#685847",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "contrast": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#ffffff",
-          "surface": "#f0f0f0",
-          "card": "#ffffff",
-          "foreground": "#000000",
-          "body": "#1f1f1f",
-          "muted": "#404040",
-          "hairline": "#bdbdbd",
-          "control-border": "#767676",
-          "accent": "#243b53",
-          "accent-hover": "#1b2d3f",
-          "on-accent": "#ffffff",
-          "data": "#415870",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#e9ebee",
-          "divider": "#bdbdbd",
-          "text-disabled": "#404040",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      }
-    },
-    "plum": {
-      "light": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#faf9f6",
-          "surface": "#f3f0e9",
-          "card": "#ffffff",
-          "foreground": "#242721",
-          "body": "#41463f",
-          "muted": "#62675f",
-          "hairline": "#e1ddd4",
-          "control-border": "#767b72",
-          "accent": "#5b2f4d",
-          "accent-hover": "#48253d",
-          "on-accent": "#ffffff",
-          "data": "#774d6a",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#efeaed",
-          "divider": "#e1ddd4",
-          "text-disabled": "#62675f",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "dark": {
-        "adjusted": true,
-        "color": {
-          "canvas": "#171b18",
-          "surface": "#222822",
-          "card": "#292f29",
-          "foreground": "#f4f2ec",
-          "body": "#d7dbd3",
-          "muted": "#b8c0b7",
-          "hairline": "#3b443d",
-          "control-border": "#7e8c80",
-          "accent": "#c895b8",
-          "accent-hover": "#d2a8c5",
-          "on-accent": "#171b18",
-          "data": "#ab7f9e",
-          "on-data": "#171b18",
-          "status-success": "#52a571",
-          "status-warning": "#c08c39",
-          "status-danger": "#d17e7a",
-          "status-info": "#6d99b8",
-          "accent-soft": "#393937",
-          "divider": "#3b443d",
-          "text-disabled": "#b8c0b7",
-          "content-sage": "#8fb5a0",
-          "content-slate": "#9db1c2",
-          "content-steel": "#a3b8cb",
-          "content-ochre": "#cfae7c",
-          "content-rose": "#d69bb0"
-        }
-      },
-      "sepia": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#f4ebdd",
-          "surface": "#ebddca",
-          "card": "#fbf6ed",
-          "foreground": "#30291f",
-          "body": "#4b4133",
-          "muted": "#685847",
-          "hairline": "#d4c3ab",
-          "control-border": "#82715d",
-          "accent": "#5b2f4d",
-          "accent-hover": "#48253d",
-          "on-accent": "#ffffff",
-          "data": "#774d6a",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#7f5d25",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#ebe2dd",
-          "divider": "#d4c3ab",
-          "text-disabled": "#685847",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "contrast": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#ffffff",
-          "surface": "#f0f0f0",
-          "card": "#ffffff",
-          "foreground": "#000000",
-          "body": "#1f1f1f",
-          "muted": "#404040",
-          "hairline": "#bdbdbd",
-          "control-border": "#767676",
-          "accent": "#5b2f4d",
-          "accent-hover": "#48253d",
-          "on-accent": "#ffffff",
-          "data": "#774d6a",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#efeaed",
-          "divider": "#bdbdbd",
-          "text-disabled": "#404040",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      }
-    },
-    "clay": {
-      "light": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#faf9f6",
-          "surface": "#f3f0e9",
-          "card": "#ffffff",
-          "foreground": "#242721",
-          "body": "#41463f",
-          "muted": "#62675f",
-          "hairline": "#e1ddd4",
-          "control-border": "#767b72",
-          "accent": "#7a4327",
-          "accent-hover": "#643720",
-          "on-accent": "#ffffff",
-          "data": "#946148",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#f2ece9",
-          "divider": "#e1ddd4",
-          "text-disabled": "#62675f",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "dark": {
-        "adjusted": true,
-        "color": {
-          "canvas": "#171b18",
-          "surface": "#222822",
-          "card": "#292f29",
-          "foreground": "#f4f2ec",
-          "body": "#d7dbd3",
-          "muted": "#b8c0b7",
-          "hairline": "#3b443d",
-          "control-border": "#7e8c80",
-          "accent": "#d49778",
-          "accent-hover": "#dba88e",
-          "on-accent": "#171b18",
-          "data": "#b58167",
-          "on-data": "#171b18",
-          "status-success": "#52a571",
-          "status-warning": "#c08c39",
-          "status-danger": "#d17e7a",
-          "status-info": "#6d99b8",
-          "accent-soft": "#3a3931",
-          "divider": "#3b443d",
-          "text-disabled": "#b8c0b7",
-          "content-sage": "#8fb5a0",
-          "content-slate": "#9db1c2",
-          "content-steel": "#a3b8cb",
-          "content-ochre": "#cfae7c",
-          "content-rose": "#d69bb0"
-        }
-      },
-      "sepia": {
-        "adjusted": true,
-        "color": {
-          "canvas": "#f4ebdd",
-          "surface": "#ebddca",
-          "card": "#fbf6ed",
-          "foreground": "#30291f",
-          "body": "#4b4133",
-          "muted": "#685847",
-          "hairline": "#d4c3ab",
-          "control-border": "#82715d",
-          "accent": "#744025",
-          "accent-hover": "#5e341e",
-          "on-accent": "#ffffff",
-          "data": "#8e5e45",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#7f5d25",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#eee4d9",
-          "divider": "#d4c3ab",
-          "text-disabled": "#685847",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "contrast": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#ffffff",
-          "surface": "#f0f0f0",
-          "card": "#ffffff",
-          "foreground": "#000000",
-          "body": "#1f1f1f",
-          "muted": "#404040",
-          "hairline": "#bdbdbd",
-          "control-border": "#767676",
-          "accent": "#7a4327",
-          "accent-hover": "#643720",
-          "on-accent": "#ffffff",
-          "data": "#8b5b44",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#f2ece9",
-          "divider": "#bdbdbd",
-          "text-disabled": "#404040",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      }
-    },
-    "moss": {
-      "light": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#faf9f6",
-          "surface": "#f3f0e9",
-          "card": "#ffffff",
-          "foreground": "#242721",
-          "body": "#41463f",
-          "muted": "#62675f",
-          "hairline": "#e1ddd4",
-          "control-border": "#767b72",
-          "accent": "#3f4d24",
-          "accent-hover": "#2f391b",
-          "on-accent": "#ffffff",
-          "data": "#5c6b41",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#ecede9",
-          "divider": "#e1ddd4",
-          "text-disabled": "#62675f",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "dark": {
-        "adjusted": true,
-        "color": {
-          "canvas": "#171b18",
-          "surface": "#222822",
-          "card": "#292f29",
-          "foreground": "#f4f2ec",
-          "body": "#d7dbd3",
-          "muted": "#b8c0b7",
-          "hairline": "#3b443d",
-          "control-border": "#7e8c80",
-          "accent": "#90af54",
-          "accent-hover": "#9db868",
-          "on-accent": "#171b18",
-          "data": "#81955a",
-          "on-data": "#171b18",
-          "status-success": "#52a571",
-          "status-warning": "#c08c39",
-          "status-danger": "#d17e7a",
-          "status-info": "#6d99b8",
-          "accent-soft": "#333c2d",
-          "divider": "#3b443d",
-          "text-disabled": "#b8c0b7",
-          "content-sage": "#8fb5a0",
-          "content-slate": "#9db1c2",
-          "content-steel": "#a3b8cb",
-          "content-ochre": "#cfae7c",
-          "content-rose": "#d69bb0"
-        }
-      },
-      "sepia": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#f4ebdd",
-          "surface": "#ebddca",
-          "card": "#fbf6ed",
-          "foreground": "#30291f",
-          "body": "#4b4133",
-          "muted": "#685847",
-          "hairline": "#d4c3ab",
-          "control-border": "#82715d",
-          "accent": "#3f4d24",
-          "accent-hover": "#2f391b",
-          "on-accent": "#ffffff",
-          "data": "#5c6b41",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#7f5d25",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#e8e5d9",
-          "divider": "#d4c3ab",
-          "text-disabled": "#685847",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
-      },
-      "contrast": {
-        "adjusted": false,
-        "color": {
-          "canvas": "#ffffff",
-          "surface": "#f0f0f0",
-          "card": "#ffffff",
-          "foreground": "#000000",
-          "body": "#1f1f1f",
-          "muted": "#404040",
-          "hairline": "#bdbdbd",
-          "control-border": "#767676",
-          "accent": "#3f4d24",
-          "accent-hover": "#2f391b",
-          "on-accent": "#ffffff",
-          "data": "#5c6b41",
-          "on-data": "#ffffff",
-          "status-success": "#356b49",
-          "status-warning": "#815e26",
-          "status-danger": "#a83f3a",
-          "status-info": "#3c617b",
-          "accent-soft": "#ecede9",
-          "divider": "#bdbdbd",
-          "text-disabled": "#404040",
-          "content-sage": "#4e7963",
-          "content-slate": "#43596b",
-          "content-steel": "#5c7891",
-          "content-ochre": "#8a6a3c",
-          "content-rose": "#a15a72"
-        }
+    "pastel": {
+      "label": "파스텔",
+      "desc": "연한 라벤더 바탕의 부드러운 밝은 화면",
+      "color": {
+        "disabled-fg": "#585270",
+        "disabled-bg": "#ede8f8",
+        "canvas": "#f5f2fc",
+        "surface": "#fdfcff",
+        "surface-sunken": "#ede8f8",
+        "surface-raised": "#fdfcff",
+        "line": "#ddd6ef",
+        "line-strong": "#736c8d",
+        "ink": "#1b1729",
+        "ink-2": "#332d47",
+        "muted": "#585270",
+        "plan": "#7b7495",
+        "plan-fill": "#f1edfa",
+        "signal": "#b8430c",
+        "signal-hover": "#9e3807",
+        "signal-tint": "#fbede6",
+        "on-ink": "#ffffff",
+        "on-signal": "#ffffff",
+        "success": "#1f7a4d",
+        "warning": "#8a5a00",
+        "danger": "#a3123f",
+        "info": "#2456a6",
+        "cat-slate": "#4a6274",
+        "cat-sage": "#4f7a62",
+        "cat-ochre": "#8a6a3c",
+        "cat-rose": "#9e5470",
+        "cat-violet": "#62559a",
+        "cat-teal": "#2f7672"
       }
     }
   },
   "spacing": {
-    "xxs": {
+    "0": {
+      "value": 0,
+      "cssVar": "--sp-0"
+    },
+    "2": {
+      "value": 2,
+      "cssVar": "--sp-2"
+    },
+    "4": {
       "value": 4,
-      "cssVar": "--space-xs"
+      "cssVar": "--sp-4"
     },
-    "xs": {
+    "8": {
       "value": 8,
-      "cssVar": "--space-sm"
+      "cssVar": "--sp-8"
     },
-    "sm": {
+    "12": {
       "value": 12,
-      "cssVar": "--space-lg"
+      "cssVar": "--sp-12"
     },
-    "md": {
+    "16": {
       "value": 16,
-      "cssVar": "--space-xl"
+      "cssVar": "--sp-16"
     },
-    "lg": {
+    "20": {
+      "value": 20,
+      "cssVar": "--sp-20"
+    },
+    "24": {
       "value": 24,
-      "cssVar": "--space-xxl"
+      "cssVar": "--sp-24"
     },
-    "xl": {
+    "32": {
       "value": 32,
-      "cssVar": "--space-block"
+      "cssVar": "--sp-32"
     },
-    "xxl": {
+    "40": {
+      "value": 40,
+      "cssVar": "--sp-40"
+    },
+    "48": {
       "value": 48,
-      "cssVar": "--space-gutter"
+      "cssVar": "--sp-48"
     },
-    "section": {
+    "64": {
       "value": 64,
-      "cssVar": "--space-section"
+      "cssVar": "--sp-64"
     }
   },
   "radius": {
-    "xs": {
+    "4": {
       "value": 4,
-      "cssVar": "--radius-xs"
+      "cssVar": "--r-4"
     },
-    "sm": {
-      "value": 8,
-      "cssVar": "--radius-sm"
+    "6": {
+      "value": 6,
+      "cssVar": "--r-6"
     },
-    "md": {
+    "10": {
       "value": 10,
-      "cssVar": "--radius-md"
+      "cssVar": "--r-10"
     },
-    "lg": {
-      "value": 14,
-      "cssVar": "--radius-lg"
-    },
-    "xl": {
-      "value": 18,
-      "cssVar": "--radius-xl"
+    "16": {
+      "value": 16,
+      "cssVar": "--r-16"
     },
     "full": {
       "value": 9999,
-      "cssVar": "--radius-full"
+      "cssVar": "--r-full"
     }
   },
   "size": {
-    "control-height": {
-      "value": 42,
-      "cssVar": "--control-height"
-    },
-    "input-height": {
+    "hit-min": {
       "value": 44,
-      "cssVar": "--input-height"
+      "cssVar": "--hit-min"
     },
-    "icon-button-size": {
-      "value": 40,
-      "cssVar": "--icon-button-size"
+    "control-h": {
+      "value": 44,
+      "cssVar": "--control-h"
     },
-    "tab-height": {
+    "control-h-dense": {
       "value": 36,
-      "cssVar": "--tab-height"
+      "cssVar": "--control-h-dense"
     },
-    "row-height": {
-      "value": 48,
-      "cssVar": "--row-height"
+    "row-h": {
+      "value": 56,
+      "cssVar": "--row-h"
     },
-    "nav-item-height": {
-      "value": 36,
-      "cssVar": "--nav-item-height"
+    "tabbar-h": {
+      "value": 56,
+      "cssVar": "--tabbar-h"
     },
-    "sidebar-width": {
-      "value": 248,
-      "cssVar": "--sidebar-width"
+    "rail-w": {
+      "value": 72,
+      "cssVar": "--rail-w"
+    },
+    "sidebar-w": {
+      "value": 240,
+      "cssVar": "--sidebar-w"
+    },
+    "topbar-h": {
+      "value": 56,
+      "cssVar": "--topbar-h"
     },
     "content-max": {
-      "value": 1240,
+      "value": 1200,
       "cssVar": "--content-max"
-    },
-    "page-padding-x": {
-      "value": 40,
-      "cssVar": "--page-padding-x"
-    },
-    "page-padding-y": {
-      "value": 32,
-      "cssVar": "--page-padding-y"
     }
   },
   "shadow": {
-    "popover": {
+    "overlay": {
       "x": 0,
       "y": 8,
       "blur": 24,
-      "color": "#242721",
-      "alpha": 0.08,
-      "cssVar": "--shadow-popover",
+      "color": "#111211",
+      "alpha": 0.12,
+      "cssVar": "--shadow-overlay",
       "darkSurface": "none"
     },
-    "overlay": {
+    "modal": {
       "x": 0,
-      "y": 24,
-      "blur": 70,
-      "color": "#242721",
-      "alpha": 0.14,
-      "cssVar": "--shadow-overlay",
+      "y": 16,
+      "blur": 48,
+      "color": "#111211",
+      "alpha": 0.18,
+      "cssVar": "--shadow-modal",
       "darkSurface": "none"
     }
   },
   "typography": {
-    "display-lg": {
+    "display": {
       "family": "Pretendard Variable",
       "fallbacks": [
         "Pretendard",
         "sans-serif"
       ],
-      "size": 36,
-      "weight": 600,
-      "lineHeight": 1.2,
+      "size": 40,
+      "weight": 700,
+      "lineHeight": 1.1,
       "letterSpacing": -0.8
     },
-    "display-md": {
+    "title-1": {
       "family": "Pretendard Variable",
       "fallbacks": [
         "Pretendard",
         "sans-serif"
       ],
-      "size": 30,
-      "weight": 600,
-      "lineHeight": 1.25,
-      "letterSpacing": -0.6
+      "size": 28,
+      "weight": 700,
+      "lineHeight": 1.2857,
+      "letterSpacing": -0.42
     },
-    "title-lg": {
+    "title-2": {
       "family": "Pretendard Variable",
       "fallbacks": [
         "Pretendard",
         "sans-serif"
       ],
       "size": 22,
-      "weight": 600,
-      "lineHeight": 1.35,
-      "letterSpacing": -0.3
+      "weight": 650,
+      "lineHeight": 1.3636,
+      "letterSpacing": -0.22
     },
-    "title-md": {
+    "title-3": {
       "family": "Pretendard Variable",
       "fallbacks": [
         "Pretendard",
@@ -837,29 +326,40 @@
       ],
       "size": 18,
       "weight": 600,
-      "lineHeight": 1.4,
-      "letterSpacing": -0.2
+      "lineHeight": 1.4444,
+      "letterSpacing": 0
     },
-    "body-md": {
+    "body": {
       "family": "Pretendard Variable",
       "fallbacks": [
         "Pretendard",
         "sans-serif"
       ],
-      "size": 15,
+      "size": 16,
       "weight": 400,
-      "lineHeight": 1.6,
+      "lineHeight": 1.5,
       "letterSpacing": 0
     },
-    "body-sm": {
+    "body-strong": {
+      "family": "Pretendard Variable",
+      "fallbacks": [
+        "Pretendard",
+        "sans-serif"
+      ],
+      "size": 16,
+      "weight": 600,
+      "lineHeight": 1.5,
+      "letterSpacing": 0
+    },
+    "label": {
       "family": "Pretendard Variable",
       "fallbacks": [
         "Pretendard",
         "sans-serif"
       ],
       "size": 14,
-      "weight": 400,
-      "lineHeight": 1.55,
+      "weight": 500,
+      "lineHeight": 1.4286,
       "letterSpacing": 0
     },
     "caption": {
@@ -870,30 +370,8 @@
       ],
       "size": 12,
       "weight": 500,
-      "lineHeight": 1.45,
-      "letterSpacing": 0
-    },
-    "button": {
-      "family": "Pretendard Variable",
-      "fallbacks": [
-        "Pretendard",
-        "sans-serif"
-      ],
-      "size": 14,
-      "weight": 600,
-      "lineHeight": 1,
-      "letterSpacing": 0
-    },
-    "time": {
-      "family": "JetBrains Mono",
-      "fallbacks": [
-        "ui-monospace",
-        "monospace"
-      ],
-      "size": 13,
-      "weight": 500,
-      "lineHeight": 1.4,
-      "letterSpacing": 0
+      "lineHeight": 1.3333,
+      "letterSpacing": 0.12
     }
   },
   "icons": {
@@ -1172,6 +650,11 @@
       "M9.5 7V4.5h5V7",
       "M6.5 7l1 13h9l1-13"
     ],
+    "alert": [
+      "c:12,12,8.5",
+      "M12 7.5v5.5",
+      "M12 16.5h.01"
+    ],
     "help": [
       "c:12,12,8.5",
       "M9.6 9.5a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.2-2.5 3.8",
@@ -1193,6 +676,9 @@
     ],
     "plus": [
       "M12 5v14",
+      "M5 12h14"
+    ],
+    "minus": [
       "M5 12h14"
     ],
     "close": [
@@ -1231,10 +717,33 @@
     ],
     "chevronDown": [
       "M6 9l6 6 6-6"
+    ],
+    "info": [
+      "c:12,12,8.5",
+      "M12 11v5.5",
+      "M12 7.5h.01"
+    ],
+    "warning": [
+      "M10.3 4.9 3.2 17.5a2 2 0 0 0 1.7 3h14.2a2 2 0 0 0 1.7-3L13.7 4.9a2 2 0 0 0-3.4 0z",
+      "M12 9.5v4.5",
+      "M12 17h.01"
+    ],
+    "success": [
+      "c:12,12,8.5",
+      "M8.5 12.2l2.5 2.5 4.5-5"
+    ],
+    "cloudOff": [
+      "M8 18.5h9a3.8 3.8 0 0 0 .7-7.5 5.7 5.7 0 0 0-10.9.6A3.5 3.5 0 0 0 8 18.5z",
+      "M4 4l16 16"
+    ],
+    "device": [
+      "r:7,3,10,18,2",
+      "M11 17.5h2"
     ]
   },
   "navIcons": {
     "/": "home",
+    "/more": "menu",
     "/notifications": "bell",
     "/calendar": "calendar",
     "/dday": "flag",
@@ -1246,7 +755,6 @@
     "/planner/templates": "layers",
     "/planner/canvas": "board",
     "/focus": "target",
-    "/focus/together": "users",
     "/events": "clock",
     "/events/dday": "flag",
     "/events/templates": "layers",
@@ -1266,6 +774,7 @@
     "/stats/godlife": "star",
     "/insight": "sparkle",
     "/work": "briefcase",
+    "/work/log": "pen",
     "/work/history": "archive",
     "/work/labor": "calculator",
     "/work/wbs": "tree",
@@ -1283,11 +792,15 @@
     "/community/new": "plusSquare",
     "/community/ranking": "trophy",
     "/community/challenge": "medal",
+    "/mentors": "users",
     "/sync": "sync",
-    "/admin": "user",
+    "/admin": "home",
+    "/admin/users": "user",
     "/admin/cs": "message",
     "/admin/billing": "wallet",
+    "/admin/posts": "list",
     "/admin/moderation": "ban",
+    "/admin/mentor-review": "success",
     "/admin/content": "grid",
     "/admin/notices": "bell",
     "/admin/stats": "bars",
@@ -1296,23 +809,34 @@
     "/admin/settings": "sliders",
     "/sitemap": "grid"
   },
-  "settingsIcons": {
-    "profile": "user",
-    "security": "shield",
-    "billing": "star",
-    "env": "sliders",
-    "forms": "pen",
-    "theme": "droplet",
-    "widgets": "grid",
-    "notifications": "bell",
-    "automation": "zap",
-    "category": "tag",
-    "integrations": "link",
-    "data": "database",
-    "trash": "trash",
-    "support": "help"
-  },
   "brandSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><path d=\"M5 4.5v15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/><path d=\"M9 8h10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-dasharray=\"2.2 2.2\"/><path d=\"M9 16h6.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/><circle cx=\"18\" cy=\"16\" r=\"2\" fill=\"currentColor\"/></svg>",
+  "destinations": [
+    {
+      "label": "오늘",
+      "path": "/",
+      "icon": "home"
+    },
+    {
+      "label": "플래너",
+      "path": "/planner",
+      "icon": "calendar"
+    },
+    {
+      "label": "기록",
+      "path": "/tasks",
+      "icon": "check"
+    },
+    {
+      "label": "돌아보기",
+      "path": "/stats",
+      "icon": "bars"
+    },
+    {
+      "label": "더보기",
+      "path": "/more",
+      "icon": "menu"
+    }
+  ],
   "nav": [
     {
       "label": "메인",
@@ -1391,17 +915,17 @@
           "path": "/focus",
           "name": "집중 모드",
           "title": "지금 이 순간에 몰입해요"
-        },
-        {
-          "path": "/focus/together",
-          "name": "같이 집중",
-          "title": "함께라서 더 잘 되는 집중"
         }
       ]
     },
     {
       "label": "업무·프로젝트",
       "items": [
+        {
+          "path": "/work/log",
+          "name": "업무일지",
+          "title": "한 일과 공수를 날마다 적어요"
+        },
         {
           "path": "/work/wbs",
           "name": "WBS",
@@ -1410,7 +934,7 @@
         {
           "path": "/work",
           "name": "업무 리포트",
-          "title": "업무 시간을 정리해요"
+          "title": "업무일지로 보고와 공수를 정리해요"
         },
         {
           "path": "/work/wiki",
@@ -1431,11 +955,6 @@
           "path": "/events",
           "name": "일정",
           "title": "일정을 한눈에 관리해요"
-        },
-        {
-          "path": "/events/dday",
-          "name": "D-Day 관리",
-          "title": "중요한 날짜를 관리해요"
         },
         {
           "path": "/events/templates",
@@ -1518,11 +1037,6 @@
           "title": "이번 주 갓생 점수"
         },
         {
-          "path": "/insight",
-          "name": "AI 리포트",
-          "title": "AI가 발견한 나의 패턴"
-        },
-        {
           "path": "/work/history",
           "name": "업무 히스토리",
           "title": "업무 인수인계 기록"
@@ -1593,139 +1107,98 @@
           "title": "커뮤니티에서 함께하는 챌린지"
         },
         {
-          "path": "/sync",
-          "name": "동기화",
-          "title": "외부 캘린더와 동기화해요"
+          "path": "/mentors",
+          "name": "선배",
+          "title": "현직 선배에게 묻고 팁을 읽어요"
         }
       ]
     }
   ],
   "settingsNav": [
     {
-      "label": "내 계정",
+      "label": "계정",
       "items": [
         {
           "id": "profile",
           "label": "프로필",
-          "fallbackIcon": "☺",
           "desc": "닉네임·사진·비밀번호"
         },
         {
           "id": "security",
           "label": "보안 · 계정",
-          "fallbackIcon": "⊘",
           "desc": "로그인과 계정 보호"
         },
         {
-          "id": "billing",
-          "label": "구독 · 멤버십",
-          "fallbackIcon": "★",
-          "desc": "요금제와 결제"
+          "id": "support",
+          "label": "고객지원",
+          "desc": "문의와 도움말"
         }
       ]
     },
     {
-      "label": "화면 · 작성",
+      "label": "화면과 테마",
       "items": [
-        {
-          "id": "env",
-          "label": "환경 설정",
-          "fallbackIcon": "⚙",
-          "desc": "기본 모드·화면 밀도·표시 언어·기본값"
-        },
-        {
-          "id": "forms",
-          "label": "글양식 · 화면 구성",
-          "fallbackIcon": "✎",
-          "desc": "모드별 작성 항목과 포틀릿"
-        },
         {
           "id": "theme",
           "label": "테마 · 디자인",
-          "fallbackIcon": "◑",
-          "desc": "표면 테마와 포인트 컬러"
+          "desc": "라이트·다크·고대비·파스텔"
+        },
+        {
+          "id": "env",
+          "label": "환경 설정",
+          "desc": "기본 모드·화면 밀도·표시 언어·기본값"
         },
         {
           "id": "widgets",
           "label": "위젯 설정",
-          "fallbackIcon": "▦",
           "desc": "홈 위젯 표시와 크기"
         },
         {
           "id": "menu",
           "label": "내 메뉴",
-          "fallbackIcon": "☆",
-          "desc": "사이드바 맨 위에 둘 메뉴와 모든 메뉴 펼치기"
+          "desc": "자주 쓰는 메뉴와 모든 메뉴 펼치기"
+        },
+        {
+          "id": "forms",
+          "label": "글양식 · 화면 구성",
+          "desc": "모드별 작성 항목과 포틀릿"
         }
       ]
     },
     {
-      "label": "알림 · 자동화",
+      "label": "알림과 연동",
       "items": [
         {
           "id": "notifications",
           "label": "알림 설정",
-          "fallbackIcon": "◈",
           "desc": "채널·카테고리·알림톡"
         },
         {
           "id": "automation",
           "label": "자동화 · AI",
-          "fallbackIcon": "⚡",
           "desc": "자동 규칙과 AI 연동"
         }
       ]
     },
     {
-      "label": "데이터",
+      "label": "데이터와 개인정보",
       "items": [
-        {
-          "id": "category",
-          "label": "카테고리",
-          "fallbackIcon": "▧",
-          "desc": "기록 분류 기준"
-        },
-        {
-          "id": "integrations",
-          "label": "연동 설정",
-          "fallbackIcon": "⇄",
-          "desc": "외부 캘린더 연결"
-        },
         {
           "id": "data",
           "label": "데이터 관리",
-          "fallbackIcon": "⇅",
           "desc": "백업·내보내기·가져오기"
+        },
+        {
+          "id": "category",
+          "label": "카테고리",
+          "desc": "기록 분류 기준"
         },
         {
           "id": "trash",
           "label": "휴지통",
-          "fallbackIcon": "⊗",
           "desc": "삭제한 항목 복구"
         }
       ]
-    },
-    {
-      "label": "도움",
-      "items": [
-        {
-          "id": "support",
-          "label": "고객지원",
-          "fallbackIcon": "♧",
-          "desc": "문의와 도움말"
-        }
-      ]
     }
-  ],
-  "menuStatus": {
-    "/focus/together": "준비 중",
-    "/work": "준비 중",
-    "/events/templates": "준비 중",
-    "/stats/daily": "준비 중",
-    "/stats/category": "준비 중",
-    "/stats/compare": "준비 중",
-    "/work/history": "준비 중",
-    "/insight": "연결 전",
-    "/sync": "연결 전"
-  }
+  ]
 }

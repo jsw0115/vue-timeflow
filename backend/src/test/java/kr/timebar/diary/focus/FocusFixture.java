@@ -32,6 +32,7 @@ class FocusFixture {
     final Map<String,Map<String,Object>> recordings = new HashMap<>();
     final Map<String,String> nicknames = new HashMap<>();
     final Set<String> inactive = new HashSet<>();
+    final Set<String> restricted = new HashSet<>(), communityRooms = new HashSet<>();
     final Set<List<String>> blocks = new HashSet<>();
     final ChatRepository chat = mock(ChatRepository.class);
     final ChatIdentity identity = mock(ChatIdentity.class);
@@ -50,6 +51,13 @@ class FocusFixture {
         });
         when(identity.blocked(anyString(), anyString())).thenAnswer(call ->
                 blocks.contains(List.of(call.<String>getArgument(0), call.getArgument(1))) || blocks.contains(List.of(call.<String>getArgument(1), call.getArgument(0))));
+        when(chat.isCommunityRoom(anyString())).thenAnswer(call -> communityRooms.contains(call.<String>getArgument(0)));
+        doAnswer(call -> { if (restricted.contains(call.<String>getArgument(0))) throw new ApiException(ErrorCode.COMMUNITY_RESTRICTED); return null; }).when(identity).requireCommunityJoinable(anyString());
+        when(identity.communityRestricted(anyCollection())).thenAnswer(call -> {
+            var found = new HashSet<String>(call.<Collection<String>>getArgument(0));
+            found.retainAll(restricted);
+            return found;
+        });
         when(records.optional(anyString(), eq(FeatureType.ACTUAL_SESSION), anyString())).thenAnswer(call ->
                 Optional.ofNullable(recordings.get(call.<String>getArgument(0) + "/" + call.getArgument(2))));
         service = new FocusRoomService(store, chat, identity, records, new ChatEphemeral(redis, new ObjectMapper()), clock);
