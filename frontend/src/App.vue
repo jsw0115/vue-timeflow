@@ -251,7 +251,7 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- 앱 셸 밖 화면(로그인·안내·약관·공개 포트폴리오)도 본문 영역(main) 안에 둔다(IMP-023) -->
-  <main v-if="isBare" class="bare-main"><router-view /></main>
+  <main v-if="isBare" id="main-content" class="bare-main" tabindex="-1"><router-view /></main>
   <div v-else class="app-shell">
     <!-- 본문 바로가기(BUG-013): 첫 Tab에서 보이고, 누르면 내비게이션을 건너뛰어 본문으로 초점을 옮긴다. 해시 주소를 바꾸지 않는다 -->
     <a class="skip-link" href="#main-content" :lang="locale" @click.prevent="skipToMain">{{ t('skipToContent') }}</a>

@@ -130,7 +130,7 @@ async function created(room) {
   await nextTick()
   // 새 대화를 연 단추(빈 화면, 메신저 머리)는 대화가 열리면 사라지거나 좁은 화면에서 숨는다. 그때는 대화 제목으로 보낸다
   const at = document.activeElement
-  if (at === document.body || !at?.getClientRects().length) roomTitle.value?.focus()
+  if (at === document.body || at?.id === 'main-content' || !at?.getClientRects().length) roomTitle.value?.focus()
 }
 // 요청 중에 방이 바뀌어도 누른 방에만 적용한다
 const detailBusy = ref('')

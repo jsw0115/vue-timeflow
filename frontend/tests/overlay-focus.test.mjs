@@ -242,7 +242,7 @@ test('a scope that ends releases the lock', async () => {
   s.open.value = true; await nextTick(); assert.equal(locked(), true)
   s.scope.stop(); assert.equal(locked(), false)
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
-  assert.match(css, /html\[data-overlay-open\],\s*html\[data-overlay-open\] #main-content\s*\{\s*overflow:\s*hidden;?\s*\}/)
+  assert.match(css, /html\[data-overlay-open\],\s*html\[data-overlay-open\] #main-content:not\(\.bare-main\)\s*\{\s*overflow:\s*hidden;?\s*\}/)
 })
 // 스크롤 막대가 자리를 차지하는 환경에서 잠글 때 막대가 사라지면 본문 폭이 늘어 글이 다시 흐른다(계획 13번)
 test('the scrolling main keeps its scrollbar gutter while locked', () => {
