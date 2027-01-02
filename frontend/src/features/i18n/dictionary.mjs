@@ -2979,6 +2979,8 @@ export const EN = {
   "2단계 인증 잠김": "Two-step verification locked",
   "복구 코드 다시 받기": "Get new recovery codes",
   "2단계 인증 초기화": "Reset two-step verification",
+  "본인 확인 자료 열람": "View identity check details",
+  "임시 비밀번호 발급": "Issue temporary password",
   "확인 방법": "Method",
   "인증 앱": "Authenticator app",
   "남은 복구 코드": "Recovery codes left",

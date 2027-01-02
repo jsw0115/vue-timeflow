@@ -16,6 +16,8 @@ export const AUDIT_ACTIONS = {
   TWO_FACTOR_RECOVERY_CODES: { category: '계정', label: '복구 코드 다시 받기' },
   TWO_FACTOR_RESET: { category: '계정', label: '2단계 인증 초기화' },
   TWO_FACTOR_DISABLE: { category: '계정', label: '2단계 인증 끄기' },
+  RECOVERY_CHECK: { category: '계정', label: '본인 확인 자료 열람' },
+  TEMP_PASSWORD_ISSUE: { category: '계정', label: '임시 비밀번호 발급' },
   TICKET_REPLY: { category: 'CS', label: '문의 처리' },
   TICKET_SCREENSHOT_VIEW: { category: 'CS', label: '스크린샷 열람' },
   MODERATION: { category: '신고', label: '신고 처리' },
