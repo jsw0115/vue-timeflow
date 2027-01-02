@@ -123,6 +123,12 @@ public class FeatureStore {
         return new FeaturePage(items, page, size, count(type));
     }
 
+    /** 만든 시각(Instant 글자)이 from 이상 to 미만인 한 종류의 개수. */
+    @Transactional(readOnly = true)
+    public long countCreated(FeatureType type, String from, String to) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE kind=? AND created_at>=? AND created_at<?", Long.class, type.name(), from, to);
+    }
+
     @Transactional(readOnly = true)
     public long count(FeatureType type) { return jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE kind=?", Long.class, type.name()); }
 

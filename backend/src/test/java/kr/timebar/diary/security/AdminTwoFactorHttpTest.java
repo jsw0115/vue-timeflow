@@ -1322,7 +1322,7 @@ class AdminTwoFactorHttpTest {
 
     // --- 그 밖의 관리자 쓰기의 로그인 확인(DEC-193) ---
 
-    /** 공지·콘텐츠·설정·문의 답변·신고 처리·선배 심사와 해제. 고치거나 지울 기록은 부를 때마다 새로 만든다. */
+    /** 공지·콘텐츠·설정·문의 답변·신고 처리·선배 심사와 해제·새 글 지우기. 고치거나 지울 기록은 부를 때마다 새로 만든다. */
     private List<Change> recordChanges() {
         Map<String, Object> notice = Map.of("title", "공지", "body", "본문"), content = Map.of("title", "글", "body", "본문", "kind", "guide");
         String ticket = features.create("writer", FeatureType.TICKET, Map.of("title", "문의", "body", "본문", "category", "GENERAL")).get("id").toString();
@@ -1346,6 +1346,12 @@ class AdminTwoFactorHttpTest {
         changes.add(new Change(new Route(HttpMethod.DELETE, "/api/admin/mentor/mentors/" + mentor), null, 204));
         changes.add(new Change(new Route(HttpMethod.POST, "/api/admin/mentor/reports/" + mentorReport() + "/author"), null, 200));
         changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/mentor/reports/" + mentorReport()), Map.of("action", "IGNORE"), 200));
+        String gathering = UlidGenerator.newUlid();
+        String written = features.create(gathering, FeatureType.POST, Map.of("authorId", "writer", "body", "새 글")).get("id").toString();
+        changes.add(new Change(new Route(HttpMethod.DELETE, "/api/admin/posts/community/" + gathering + "/" + written + "?version=1"), null, 204));
+        String question = UlidGenerator.newUlid();
+        jdbc.update("INSERT INTO mentor_post (id, kind, author_id, anonymous, title, body, topic, job_group, status, created_at) VALUES (?, 'QUESTION', ?, TRUE, '질문', '본문', '면접', '개발', 'VISIBLE', CURRENT_TIMESTAMP)", question, applicant());
+        changes.add(new Change(new Route(HttpMethod.DELETE, "/api/admin/posts/mentor/" + question + "?version=1"), null, 204));
         return changes;
     }
     /** 익명 질문 하나의 대기 신고. */
@@ -1380,6 +1386,7 @@ class AdminTwoFactorHttpTest {
         var rows = new ArrayList<>(jdbc.queryForList("SELECT * FROM feature_record ORDER BY owner_id, kind, record_id"));
         rows.addAll(jdbc.queryForList("SELECT * FROM mentor_application ORDER BY id"));
         rows.addAll(jdbc.queryForList("SELECT * FROM mentor_report ORDER BY id"));
+        rows.addAll(jdbc.queryForList("SELECT id, status, version FROM mentor_post ORDER BY id"));
         rows.addAll(jdbc.queryForList("SELECT id, owner_id, ticket_id, size_bytes, content IS NULL AS removed, expires_at FROM support_screenshot ORDER BY id"));
         rows.addAll(jdbc.queryForList("SELECT user_id, role FROM user_role ORDER BY user_id, role"));
         return rows;
