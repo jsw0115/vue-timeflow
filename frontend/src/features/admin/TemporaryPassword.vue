@@ -66,9 +66,12 @@ async function issue() {
     result.value?.focus()
   } catch (e) {
     if (PASSWORD_REFUSALS.includes(e.message)) { passwordError.value = e.message; void reveal(passwordBox) }
-    // 답을 모르면 이미 발급하고 정지를 풀었을 수 있다. 다시 보낼 내용이 맞도록 목록부터 새로 읽는다. 503은 서버가 하지 않은 것이다
-    else if (!e.status || (e.status >= 500 && e.status !== 503)) { await props.refresh(); error.value = '발급했는지 확인하지 못했어요. 다시 발급해 주세요. 앞에서 발급된 값이 있으면 쓸 수 없게 돼요.' }
-    else error.value = adminErrorText(e)
+    else {
+      // 답을 모르면 이미 발급하고 정지를 풀었을 수 있고, 거절이면 그사이 상태가 바뀌었을 수 있다. 다시 보낼 내용이 맞도록 목록부터 새로 읽는다
+      await props.refresh()
+      // 503은 서버가 하지 않은 것이다
+      error.value = !e.status || (e.status >= 500 && e.status !== 503) ? '발급했는지 확인하지 못했어요. 다시 발급해 주세요. 앞에서 발급된 값이 있으면 쓸 수 없게 돼요.' : adminErrorText(e)
+    }
     if (error.value) void reveal(errorBox)
   } finally { password.value = ''; busy.value = false }
 }

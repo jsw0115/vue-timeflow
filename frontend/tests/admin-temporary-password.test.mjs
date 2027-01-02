@@ -251,6 +251,28 @@ test('답을 받지 못하면 다시 발급하라고 알리고, 그사이 풀린
   }
 })
 
+test('답과 목록을 모두 받지 못했어도 다음 거절에서 목록을 읽어, 지금 상태에 맞게 다시 보낸다', async () => {
+  await open('stopped')
+  next(ISSUE('stopped'), () => { people = people.map((each) => (each.id === 'stopped' ? { ...each, status: 'ACTIVE' } : each)); throw new TypeError('Failed to fetch') })
+  next(LIST, () => { throw new TypeError('Failed to fetch') })
+  await type(PASSWORD); await press(SEND_UNSUSPEND)
+  assert.ok(alerts().includes(LOST))
+  const REFUSED = '정지 해제는 정지한 계정에, 기존 비밀번호 폐기와 함께만 할 수 있어요.'
+  next(ISSUE('stopped'), () => reply(400, null, REFUSED))
+  await type(PASSWORD); await press(SEND_UNSUSPEND)
+  assert.deepEqual([alerts().includes(REFUSED), exact(SEND, box()).length], [true, 1])
+  await type(PASSWORD); await press(SEND)
+  assert.deepEqual([calls(ISSUE('stopped')).at(-1).given.unsuspend, textOf(box()).includes(VALUE)], [undefined, true])
+})
+
+test('창을 연 사이 정지된 계정이면 거절을 받은 뒤 정지 해제하고 발급하는 모양으로 바뀐다', async () => {
+  await open('active')
+  const REFUSED = '정지한 계정이에요. 정지를 풀면서 발급해 주세요.'
+  next(ISSUE('active'), () => { people = people.map((each) => (each.id === 'active' ? { ...each, status: 'SUSPENDED' } : each)); return reply(409, null, REFUSED) })
+  await type(PASSWORD); await press(SEND)
+  assert.deepEqual([alerts().includes(REFUSED), exact(SEND_UNSUSPEND, box()).length, Boolean(discard().checked), Boolean(discard().disabled)], [true, 1, true, true])
+})
+
 test('428이면 다시 확인하는 창을 열고 이 창은 그대로 둔다. 확인하면 까닭을 지우고 다시 누를 수 있다', async () => {
   const AGAIN = '코드를 한 번 더 확인해 주세요'
   next(CHECK('active'), () => reply(428, null, AGAIN))
