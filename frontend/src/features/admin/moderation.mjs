@@ -7,9 +7,9 @@ export const isUserReport = (report) => Boolean(report?.targetUserId)
 export const isPostReport = (report) => !isChatReport(report) && !isUserReport(report)
 /** 신고된 사람의 계정 번호 */
 export const reportedUser = (report) => report?.senderId ?? report?.targetUserId ?? report?.authorId ?? ''
-/** 신고 시점의 글이 지금 글과 다른가. 답글·댓글 신고에는 제목이 없고, 처리를 마친 신고에는 둘 다 없다. */
+/** 신고 시점의 글이 지금 글과 다른가. 제목 없는 커뮤니티 글의 신고에는 제목이 없어 빈 제목과 견준다. 답글·댓글 신고에는 제목이 없고, 처리를 마친 신고에는 둘 다 없다. */
 export const wordingChanged = (report, title, body) => report?.reportedBody != null
-  && (report.reportedBody !== body || (report.reportedTitle != null && report.reportedTitle !== title))
+  && (report.reportedBody !== body || ((report.reportedTitle != null || Boolean(report.postId && !report.commentId)) && (report.reportedTitle ?? '') !== (title ?? '')))
 export const isPending = (report) => !report?.decision
 export const decisionLabel = (report) => DECISIONS[report?.decision] ?? '처리 대기'
 

@@ -22,6 +22,10 @@ test('신고 시점의 글은 지금 글과 다를 때만 따로 보인다', () 
   assert.equal(wordingChanged(kept, '제목', '본문'), false)
   assert.deepEqual([['고친 제목', '본문'], ['제목', '고친 본문'], [null, null]].map(([title, body]) => wordingChanged(kept, title, body)), [true, true, true])
   assert.equal(wordingChanged({ reportedBody: '답글' }, '질문 제목', '답글'), false, '답글 신고에는 제목이 없다')
+  const untitled = { postId: 'p1', reportedBody: '본문' }
+  assert.equal(wordingChanged(untitled, '붙인 제목', '본문'), true, '제목 없던 커뮤니티 글에 제목을 붙이면 달라진 글이다')
+  assert.deepEqual([null, undefined, ''].map((title) => wordingChanged(untitled, title, '본문')), [false, false, false])
+  assert.equal(wordingChanged({ ...untitled, commentId: 'm1' }, '글 제목', '본문'), false, '댓글 신고에는 제목이 없다')
   assert.equal(wordingChanged({ reportedTitle: null, reportedBody: null }, '제목', '본문'), false, '처리를 마친 신고에는 없다')
 })
 
