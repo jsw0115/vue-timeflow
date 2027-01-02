@@ -4865,7 +4865,7 @@ version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있�
 
 주간보고 양식. project·sub·item·detail은 빈 값도 되고 앞 공백에 뜻이 있어 다듬지 않는다.
 
-version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
+일일 보고 양식(계정당 하나). version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

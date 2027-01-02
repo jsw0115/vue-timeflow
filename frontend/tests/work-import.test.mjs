@@ -289,5 +289,55 @@ test('공수 없는 프로젝트가 남으면 나누기를 알린다', () => {
   const some = compare(stored(built('[A]\n- 가\n[C]\n- 다', 'A 0.5, C 0.5')), built('[B]\n- 나\n[D]\n- 라'))
   assert.equal(some.needsSplit, true)
   const auto = compare(stored(built('[A]\n- 가')), built('[B]\n- 나', 'B 0.5'))
-  assert.deepEqual([auto.merged.shares, auto.needsSplit], [[{ projectId: 'p-B', md: 0.5 }], true])
+  assert.deepEqual([auto.merged.shares, auto.needsSplit], [[], true])
+})
+
+test('예정 항목과 한 일 항목은 제목이 같아도 합치지 않고 다시 가져오면 같음이다', () => {
+  const text = '[A]\n- 화면 작업 진행 중\n   . 목록까지 함\n<예정>\n[A]\n- 화면 작업\n   . 상세 화면'
+  const log = built(text)
+  assert.deepEqual(log.items.map((item) => [item.status, item.details]), [['doing', ['목록까지 함']], ['planned', ['상세 화면']]])
+  assert.equal(compare(stored(log), built(text)).kind, 'same')
+  const done = built('[A]\n- 화면 작업')
+  const grown = compare(stored(done), built(text.replace(' 진행 중', '').replace('목록까지 함', '둘째')))
+  assert.deepEqual(grown.merged.items.map((item) => [item.status, item.details]), [['done', ['둘째']], ['planned', ['상세 화면']]])
+  assert.deepEqual(grown.replaced.items.map((item) => item.id === done.items[0].id), [true, false])
+  const other = compare(stored(built('<예정>\n[A]\n- 가')), built('[A]\n- 가'))
+  assert.deepEqual([other.kind, other.merged.items.map((item) => item.status)], ['different', ['planned', 'done']])
+  assert.deepEqual(other.lost.items.map((item) => item.status), ['planned'])
+})
+
+test('합치기는 기존의 자동 계산 공수를 가져온 값으로 바꾸지 않는다', () => {
+  const result = compare(stored(built('[A]\n- 가')), built('[A]\n- 가', 'A 0.5'))
+  assert.deepEqual([result.kind, result.diffs, result.merged.shares, result.needsSplit], ['different', ['shares'], [], false])
+})
+
+test('중복 날짜의 뒤 블록에만 있는 프로젝트 공수는 살린다', () => {
+  const split = first(`${DATE} A 0.5\n- 가\n${DATE} B 0.5\n- 나`)
+  assert.deepEqual([split.log.shares, split.dropped, split.mismatch], [[{ projectId: 'p-A', md: 0.5 }, { projectId: 'p-B', md: 0.5 }], [], false])
+  const some = first(`${DATE} A 0.5\n- 가\n${DATE}\n공수 : A 0.25, B 0.25\n[B]\n- 나`)
+  assert.deepEqual(some.log.shares, [{ projectId: 'p-A', md: 0.5 }, { projectId: 'p-B', md: 0.25 }])
+  assert.deepEqual([some.dropped, some.mismatch], [[{ name: 'A', md: 0.25, why: 'duplicate' }], true])
+})
+
+test('주말에도 적은 공수가 있는데 빠진 프로젝트가 있으면 알린다', () => {
+  const result = mergeDay(stored(built('[A]\n- 가', 'A 0.5')), built('[B]\n- 나'), { date: DATE, capacity: 0 })
+  assert.equal(result.needsSplit, true)
+})
+
+test('머리 줄의 시각과 쉬는 낱말에 붙은 수는 프로젝트로 읽지 않고, 맨 앞 BOM은 뗀다', () => {
+  const clock = parse(`${DATE} 18:30\n- 가`)
+  assert.deepEqual([clock.days[0].effort, clock.days[0].items[0].projectName, clock.skipped.length], [[{ head: [], meta: [] }], '', 1])
+  const leave = parse(`${DATE} (수) 연차 1`)
+  assert.deepEqual([leave.days[0].leave, leave.days[0].effort[0].head], [true, []])
+  const half = parse(`${DATE} 반차 0.5, A 0.5\n- 가`)
+  assert.deepEqual([half.days[0].leave, half.days[0].items[0].projectName], [true, 'A'])
+  assert.deepEqual(parse(`${DATE} 휴가관리 0.5\n- 가`).days[0].effort[0].head, [{ name: '휴가관리', md: 0.5 }])
+  assert.equal(parse(`\uFEFF${DATE}\n- 가`).days.length, 1)
+})
+
+test('한 날에 항목이 아주 많아도 멈추지 않는다', () => {
+  const text = `${DATE}\n` + Array.from({ length: 8000 }, (_, i) => `- 항목 ${i}`).join('\n')
+  const started = performance.now()
+  assert.equal(first(text).over, true)
+  assert.ok(performance.now() - started < 2000)
 })

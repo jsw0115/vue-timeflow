@@ -48702,7 +48702,7 @@
           "WorkLogController"
         ],
         "summary": "PUT /api/work/daily-template",
-        "description": "version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.",
+        "description": "일일 보고 양식(계정당 하나). version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.",
         "security": [
           {
             "bearerAuth": []

@@ -1,6 +1,7 @@
 // 업무일지(가져오기·되돌리기 포함)·차주 계획·일일·주간 보고 양식·단가·실적 분류·공수 계산표·인계 문서를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
 package kr.timebar.diary.work;
 
+import kr.timebar.diary.common.AccountLock;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.IdempotencyKeys;
@@ -9,6 +10,7 @@ import kr.timebar.diary.feature.FeaturePage;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.records.RecordService;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,12 +49,14 @@ public class WorkLogService {
     private final RecordService records;
     private final HolidayCalendar holidays;
     private final IdempotencyKeys idempotency;
+    private final JdbcTemplate jdbc;
 
-    public WorkLogService(FeatureStore store, RecordService records, HolidayCalendar holidays, IdempotencyKeys idempotency) {
+    public WorkLogService(FeatureStore store, RecordService records, HolidayCalendar holidays, IdempotencyKeys idempotency, JdbcTemplate jdbc) {
         this.store = store;
         this.records = records;
         this.holidays = holidays;
         this.idempotency = idempotency;
+        this.jdbc = jdbc;
     }
 
     @Transactional(readOnly = true)
@@ -98,6 +102,8 @@ public class WorkLogService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> importLogs(String user, Map<String, Object> body, String idempotencyKey) {
+        // 같은 계정의 가져오기·되돌리기는 차례로 한다. 되돌리기 자료에는 한 번의 가져오기만 남는다
+        AccountLock.hold(jdbc, user);
         var days = importDays(body);
         return idempotency.apply(user, idempotencyKey, body, 200, () -> applyImport(user, days), result -> "work-import", id -> {
             var summary = lastImport(user);
@@ -116,6 +122,7 @@ public class WorkLogService {
     /** 가져온 뒤 고치지 않은 날만 앞 내용으로 돌리거나 지운다. 고친 날은 kept로 알려 준다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> undoImport(String user) {
+        AccountLock.hold(jdbc, user);
         var dates = store.ids(user, FeatureType.WORK_IMPORT_UNDO);
         // 일지를 먼저 잠근다. deleteLog와 잠그는 순서가 같다
         var current = new LinkedHashMap<String, Optional<Map<String, Object>>>();
@@ -156,8 +163,8 @@ public class WorkLogService {
         for (Object element : (List<?>) body.get("days")) {
             if (!(element instanceof Map<?, ?> day) || !Set.of("date", "version", "log").containsAll(day.keySet()) || !(day.get("date") instanceof String date))
                 throw new ApiException(ErrorCode.VALIDATION_FAILED, "날짜마다 date·version·log만 보냅니다.");
-            FeatureInput.date(date);
             try {
+                FeatureInput.date(date);
                 if (days.containsKey(date)) FeatureInput.fail("같은 날짜가 두 번 있습니다.");
                 if (!(day.get("log") instanceof Map<?, ?> raw) || raw.containsKey("date") || raw.containsKey("version")) FeatureInput.fail("log에는 일지 내용만 담습니다.");
                 var log = new LinkedHashMap<String, Object>();
@@ -173,13 +180,13 @@ public class WorkLogService {
                 }
                 days.put(date, new ImportDay(version, log));
             } catch (ApiException e) {
-                throw new ApiException(e.errorCode(), date + ": " + e.getMessage());
+                // 형식이 틀린 날짜는 길이를 알 수 없어 앞 10자만 적는다
+                throw new ApiException(e.errorCode(), date.substring(0, Math.min(10, date.length())) + ": " + e.getMessage());
             }
         }
         return days;
     }
 
-    // shortcut: 날짜가 겹치지 않는 가져오기 두 개가 동시에 오면 되돌리기 자료가 두 번의 것이 섞일 수 있다. 문제가 되면 계정 단위로 잠근다
     private Map<String, Object> applyImport(String user, SortedMap<String, ImportDay> days) {
         var before = new HashMap<String, Map<String, Object>>();
         days.forEach((date, day) -> {

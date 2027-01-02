@@ -2,6 +2,7 @@
 package kr.timebar.diary.work;
 
 import com.jayway.jsonpath.JsonPath;
+import kr.timebar.diary.common.AccountLock;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
@@ -12,12 +13,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDate;
@@ -26,8 +30,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -37,6 +46,8 @@ class WorkImportHttpTest {
     @Autowired WorkLogService logs;
     @Autowired FeatureStore store;
     @Autowired ObjectMapper mapper;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformTransactionManager transactions;
     private MockMvc mvc;
     private String owner;
     private String other;
@@ -44,6 +55,7 @@ class WorkImportHttpTest {
     @BeforeEach void setup() {
         owner = UUID.randomUUID().toString();
         other = UUID.randomUUID().toString();
+        for (String id : List.of(owner, other)) jdbc.update("INSERT INTO users(id) VALUES (?)", id);
         authenticate(owner);
         mvc = MockMvcBuilders.standaloneSetup(new WorkLogController(logs)).setControllerAdvice(new ApiExceptionHandler()).build();
     }
@@ -140,6 +152,8 @@ class WorkImportHttpTest {
                 days(ok, extra), days(ok, dated), days(ok, versioned), days(ok, nullVersion), days(ok, Map.of("date", "2027-03-02")))) {
             send(body).andExpect(status().isBadRequest());
         }
+        send(days(ok, day("2027-02-30", "x"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("2027-02-30")));
         for (var bad : List.of(badLog, big, dated)) {
             send(days(ok, bad)).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("2027-03-02")));
@@ -160,18 +174,23 @@ class WorkImportHttpTest {
     @Test void undoDeletesNewDaysRestoresOverlapsAndKeepsEditedDays() throws Exception {
         save("2027-03-02", "앞 내용", null);
         save("2027-03-04", "고칠 날의 앞 내용", null);
+        var rich = new LinkedHashMap<String, Object>(Map.of("startTime", "09:00", "endTime", "18:00",
+                "items", List.of(item("칸이 많은 날")), "shares", List.of(Map.of("projectId", "p1", "md", 0.5)), "features", List.of(Map.of("projectId", "p1", "sub", "", "md", 0.5))));
+        logs.saveLog(owner, "2027-03-06", rich);
+        var before = FeatureStore.payload(stored(owner, "2027-03-06"));
         send(days(day("2027-03-01", "새 날"), day("2027-03-02", "바꾼 내용", 1), day("2027-03-03", "새로 만든 뒤 고칠 날"),
-                day("2027-03-04", "바꾼 뒤 고칠 날", 1), day("2027-03-05", "지우고 다시 쓸 날"))).andExpect(status().isOk());
+                day("2027-03-04", "바꾼 뒤 고칠 날", 1), day("2027-03-05", "지우고 다시 쓸 날"), day("2027-03-06", "덮은 내용", 1))).andExpect(status().isOk());
         save("2027-03-03", "내가 고침", 1L);
         save("2027-03-04", "내가 고침", 2L);
         // API로 지우면 되돌리기 자료도 없어지므로, 자료가 남은 채 일지만 새로 만들어진 경우를 직접 만든다
         store.delete(owner, FeatureType.WORK_LOG, "2027-03-05", 1);
         save("2027-03-05", "다시 씀", null);
 
-        undo().andExpect(status().isOk()).andExpect(jsonPath("$.data.restored").value(1)).andExpect(jsonPath("$.data.removed").value(1))
+        undo().andExpect(status().isOk()).andExpect(jsonPath("$.data.restored").value(2)).andExpect(jsonPath("$.data.removed").value(1))
                 .andExpect(jsonPath("$.data.kept").value(org.hamcrest.Matchers.contains("2027-03-03", "2027-03-04", "2027-03-05")));
         assertEquals(null, stored(owner, "2027-03-01"));
         assertEquals("앞 내용", title("2027-03-02"));
+        assertEquals(before, FeatureStore.payload(stored(owner, "2027-03-06")));
         assertEquals("내가 고침", title("2027-03-03"));
         assertEquals("내가 고침", title("2027-03-04"));
         assertEquals("다시 씀", title("2027-03-05"));
@@ -207,6 +226,27 @@ class WorkImportHttpTest {
         assertEquals(List.of("2027-03-02"), undoDates(other));
     }
 
+    /** 가져오기와 되돌리기는 계정 행을 잡아 같은 계정의 앞 작업이 끝난 뒤에 시작한다. */
+    @Test void importAndUndoWaitForTheAccountLock() throws Exception {
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            for (Runnable work : List.<Runnable>of(
+                    () -> logs.importLogs(owner, Map.of("days", List.of(day("2027-03-01", "새 날"))), null),
+                    () -> logs.undoImport(owner))) {
+                Future<?> running = new TransactionTemplate(transactions).execute(tx -> {
+                    AccountLock.hold(jdbc, owner);
+                    var started = pool.submit(work);
+                    assertThrows(TimeoutException.class, () -> started.get(300, TimeUnit.MILLISECONDS));
+                    return started;
+                });
+                running.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(null, stored(owner, "2027-03-01"));
+    }
+
     @Test void dailyAndWeeklyTemplatesAreStoredApart() throws Exception {
         var weekly = Map.of("body", "주간", "project", "p", "sub", "s", "item", "i", "detail", "d");
         var daily = Map.of("body", "일일", "project", "p", "sub", "s", "item", "i", "detail", "d");
@@ -222,7 +262,7 @@ class WorkImportHttpTest {
         mvc.perform(delete("/api/work/daily-template")).andExpect(status().isNoContent());
     }
 
-    /** 800일이 모두 겹칠 때의 적용 시간을 한 번 적어 둔다. 메모리 H2 값이라 MySQL 성능을 말하지 않는다. */
+    /** 상한인 800일이 모두 겹쳐도 한 번에 적용된다. */
     @Test void eightHundredOverlappingDaysAreApplied() throws Exception {
         var first = new ArrayList<>();
         var second = new ArrayList<>();
@@ -232,9 +272,7 @@ class WorkImportHttpTest {
             second.add(day(date, "둘째", 1));
         }
         send(Map.of("days", first)).andExpect(status().isOk());
-        long started = System.nanoTime();
         var result = send(Map.of("days", second)).andExpect(status().isOk()).andReturn();
-        System.out.println("overlapping 800 days import: " + (System.nanoTime() - started) / 1_000_000 + " ms (H2)");
         assertEquals(800, (int) JsonPath.read(result.getResponse().getContentAsString(), "$.data.count"));
     }
 }

@@ -19,6 +19,7 @@ const ITEM = /^ ?(?:[-*•]|\d+[.)])\s+(\S.*)$/
 const DETAIL_MARK = /^(?:[·ㆍ└]|\.(?![A-Za-z0-9]))\s*/
 const PLANNED = /(?:\s+예정|\s*\(\s*예정\s*\))$/, DOING = /(?:\s+진행\s?중|\s*\(\s*진행\s?중\s*\))$/
 const LEAVE_WORD = /연차|반차|휴가|휴일/
+const LEAVE_NAME = /^(?:연차|반차|휴가|(?:대체\s?)?휴일)$/
 
 const spaced = (value) => String(value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ')
 /** 프로젝트 이름과 항목 제목을 견줄 때 쓴다. 공백을 정리하고 대소문자를 보지 않는다. */
@@ -50,7 +51,9 @@ function effortList(text) {
   let leave = false, rest = false
   for (const part of text.split(',').map((one) => one.trim()).filter(Boolean)) {
     const found = /^(.+?)(?:\s*[:：]\s*|\s+)(\d+(?:\.\d+)?|\.\d+)$/.exec(part)
-    if (found) values.push({ name: found[1].trim(), md: Number(found[2]) })
+    // 쉬는 낱말에 붙은 수는 공수가 아니고, 숫자뿐인 이름은 시각(18:30)이라 읽지 못한 조각으로 둔다
+    if (found && LEAVE_NAME.test(found[1].trim())) leave = true
+    else if (found && !/^\d+$/.test(found[1].trim())) values.push({ name: found[1].trim(), md: Number(found[2]) })
     else if (LEAVE_WORD.test(part)) leave = true
     else rest = true
   }
@@ -107,7 +110,7 @@ function readSection(day, effort, rows, headNames, skipped) {
  */
 export function parseImport(source, { year, today }) {
   const empty = { days: [], skipped: [], weekly: [] }
-  const text = String(source ?? '')
+  const text = String(source ?? '').replace(/^\uFEFF/, '')
   if (text.length > MAX_CHARS) return { ...empty, error: TOO_BIG }
   if (text.includes('\0')) return { ...empty, error: NOT_TEXT }
   const lines = text.replace(/\r\n?/g, '\n').replace(/\n$/, '').replace(/\t/g, '  ').normalize('NFC').split('\n')
@@ -135,7 +138,7 @@ export function parseImport(source, { year, today }) {
     const backwards = !section.written && previous !== '' && date < previous
     previous = date
     if (WEEKLY.test(rows[0]?.text ?? '')) { weekly.push({ line, date, count: rows.length }); continue }
-    const day = days.get(date) ?? { date, line, items: [], effort: { head: [], meta: [] }, later: [], leave: false, duplicate: false, weekdayMismatch: false, backwards: false, future: date > today }
+    const day = days.get(date) ?? { date, line, items: [], effort: [], leave: false, duplicate: false, weekdayMismatch: false, backwards: false, future: date > today }
     if (days.has(date)) day.duplicate = true
     days.set(date, day)
     if (backwards) day.backwards = true
@@ -145,9 +148,7 @@ export function parseImport(source, { year, today }) {
     if (tail.leave) day.leave = true
     if (tail.rest) skipped.push({ line, text: section.text })
     readSection(day, effort, rows, [...new Set(tail.values.map((value) => value.name))], skipped)
-    // 같은 날짜의 블록끼리는 공수를 더하지 않는다. 먼저 적은 블록의 값을 쓴다
-    if (day.effort.head.length || day.effort.meta.length) day.later.push(effort)
-    else day.effort = effort
+    day.effort.push(effort)
   }
   if (days.size > MAX_DAYS) return { ...empty, error: TOO_MANY_DAYS }
   for (const day of days.values()) day.selected = day.items.length > 0 && !day.future && !day.backwards
@@ -159,7 +160,8 @@ export function capacities(ranges) {
   return new Map(ranges.flatMap(({ from, to, leaves, holidays }) => summarize({ from, to, today: from, logs: [], leaves, holidays }).days.map((day) => [day.date, day.capacity])))
 }
 
-const itemKey = (item) => JSON.stringify([item.projectId || `?${nameKey(item.projectName)}`, nameKey(item.sub), nameKey(item.title)])
+// 예정 항목과 한 일 항목은 제목이 같아도 다른 항목이다
+const itemKey = (item) => JSON.stringify([item.status === 'planned', item.projectId || `?${nameKey(item.projectName)}`, nameKey(item.sub), nameKey(item.title)])
 /** 항목 키 → 그 키의 항목들에 있는 세부 줄 */
 function linesByKey(items) {
   const found = new Map()
@@ -174,12 +176,15 @@ function linesByKey(items) {
 function mergeItems(base, incoming) {
   const out = base.map((item) => ({ ...item, details: [...(item.details ?? [])] }))
   const lines = linesByKey(out)
+  const byKey = new Map()
+  for (const item of out) if (!byKey.has(itemKey(item))) byKey.set(itemKey(item), item)
   for (const item of incoming) {
     const key = itemKey(item)
-    let target = out.find((one) => itemKey(one) === key), seen = lines.get(key)
+    let target = byKey.get(key), seen = lines.get(key)
     if (!target) {
       target = { ...item, details: [] }
       out.push(target)
+      byKey.set(key, target)
       lines.set(key, (seen = new Set()))
     }
     for (const line of item.details) {
@@ -265,17 +270,22 @@ export function buildDay(day, { projectOf, capacity, includeSecrets = false, new
     }
     return out
   }
-  const headSum = sum(day.effort.head), metaSum = sum(day.effort.meta)
-  const conflict = headSum.size > 0 && metaSum.size > 0 && (headSum.size !== metaSum.size || [...metaSum].some(([key, row]) => headSum.get(key)?.hundredths !== row.hundredths))
+  // 같은 날짜의 블록끼리는 더하지 않는다. 프로젝트마다 먼저 적은 값을 쓴다
+  const used = new Map()
+  let conflict = false
+  for (const block of day.effort) {
+    const headSum = sum(block.head), metaSum = sum(block.meta)
+    conflict ||= headSum.size > 0 && metaSum.size > 0 && (headSum.size !== metaSum.size || [...metaSum].some(([key, row]) => headSum.get(key)?.hundredths !== row.hundredths))
+    for (const [key, row] of metaSum.size ? metaSum : headSum) {
+      if (!used.has(key)) used.set(key, row)
+      else if (used.get(key).hundredths !== row.hundredths) dropped.push({ name: row.name, md: row.hundredths / 100, why: 'duplicate' })
+    }
+  }
   const shares = []
-  for (const row of (metaSum.size ? metaSum : headSum).values()) {
+  for (const row of used.values()) {
     const why = !row.valid || row.hundredths > 100 ? 'invalid' : !row.projectId ? 'unmatched' : !counted.includes(row.projectId) ? 'uncounted' : ''
     if (why) dropped.push({ name: row.name, md: row.hundredths / 100, why })
     else shares.push({ projectId: row.projectId, md: row.hundredths / 100 })
-  }
-  const used = metaSum.size ? metaSum : headSum
-  for (const block of day.later) {
-    for (const [key, row] of sum(block.meta.length ? block.meta : block.head)) if (used.get(key)?.hundredths !== row.hundredths) dropped.push({ name: row.name, md: row.hundredths / 100, why: 'duplicate' })
   }
   const total = shares.reduce((all, share) => all + cents(share.md), 0)
   const mismatch = shares.length > 0 && ((capacity > 0 && total !== cents(capacity)) || counted.some((id) => !shares.some((share) => share.projectId === id)))
@@ -327,7 +337,7 @@ export function mergeDay(existing, incoming, { date, capacity }) {
   const gained = !mine && incoming.shares.length > 0
   const kind = diffs.length || (added && extra) ? 'different' : added || gained ? 'added' : 'same'
 
-  const merged = settle({ ...existing, items: mergeItems(existing.items ?? [], incoming.items), shares: existing.shares?.length ? existing.shares : incoming.shares })
+  const merged = settle({ ...existing, items: mergeItems(existing.items ?? [], incoming.items), shares: mine ? existing.shares : incoming.shares })
   const used = new Set(), matched = new Set()
   const items = incoming.items.map((item) => {
     const old = (existing.items ?? []).find((one) => !used.has(one.id) && itemKey(one) === itemKey(item))
@@ -343,7 +353,7 @@ export function mergeDay(existing, incoming, { date, capacity }) {
   return {
     kind, choice: { same: 'keep', added: 'merge', different: null }[kind], diffs, merged, replaced, lost: lostBy(existing, replaced),
     over: { merge: over(date, merged), replace: over(date, replaced) },
-    needsSplit: capacity > 0 && countedProjects(merged.items).length > 1 && countedProjects(merged.items).some((id) => !merged.shares.some((share) => share.projectId === id)),
+    needsSplit: (capacity > 0 || merged.shares.length > 0) && countedProjects(merged.items).length > 1 && countedProjects(merged.items).some((id) => !merged.shares.some((share) => share.projectId === id)),
   }
 }
 

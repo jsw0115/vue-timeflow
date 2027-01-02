@@ -554,7 +554,7 @@ const operationNotes = {
   'PUT /api/work/weeks/{monday}': singleDocNote,
   'PUT /api/work/report-template': singleDocNote,
   'DELETE /api/work/report-template': '기본 양식으로 돌린다. version을 빼면 지금 있는 것을 지우고, 없어도 204다.',
-  'PUT /api/work/daily-template': singleDocNote,
+  'PUT /api/work/daily-template': `일일 보고 양식(계정당 하나). ${singleDocNote}`,
   'DELETE /api/work/daily-template': '기본 양식으로 돌린다. version을 빼면 지금 있는 것을 지우고, 없어도 204다.',
   'POST /api/work/imports': '날짜별 일지를 한 번에 저장한다. log는 PUT /api/work/logs/{date} 본문에서 date·version을 뺀 것이고, 그 날 일지가 있으면 version을 보낸다. 일지가 있는데 version이 없거나 다르면, 일지가 없는데 version을 보내면 409이고 어느 날도 바뀌지 않는다. 날짜 중복·801일 이상·모르는 칸·일지 검증 실패는 400이다. 같은 Idempotency-Key와 같은 본문으로 다시 보내면 다시 쓰지 않고 지금의 가져오기 요약을 준다(되돌리기 자료가 없으면 404).',
   'GET /api/work/imports/last': '되돌릴 수 있는 마지막 가져오기의 시각과 남은 날 수. 없으면 null이다.',
