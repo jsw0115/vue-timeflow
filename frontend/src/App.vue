@@ -221,7 +221,7 @@ function onShortcut(e) {
       break
     case 'search':
     case 'create':
-      // 본문에 포커스가 없을 때 키로 열었으면, 닫을 때 같은 일을 하는 헤더 버튼으로 포커스가 돌아오게 한다
+      // 포커스가 풀려 있을 때 키로 열었으면(화면을 옮긴 뒤에는 본문이 받아 두므로 본문으로 돌아간다), 닫을 때 같은 일을 하는 헤더 버튼으로 포커스가 돌아오게 한다
       // 헤더가 화면 밖으로 밀렸으면 옮기지 않는다. 포커스가 본문을 맨 위로 끌어올려 보던 위치를 잃는다
       if (document.activeElement === document.body) {
         const opener = document.querySelector(action === 'search' ? '.header-search' : '.header-create')

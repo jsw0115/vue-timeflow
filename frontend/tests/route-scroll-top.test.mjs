@@ -24,7 +24,7 @@ test('path가 바뀌면 본문과 window를 맨 위로 한 번씩 올린다', as
   assert.deepEqual(calls, [['main-content', { top: 0 }], ['window', { top: 0 }]])
 })
 
-// 로그인·가입·시작 설정·약관에는 #main-content가 없고 window가 스크롤된다
+// 본문이 아직 없어도 window는 스크롤된다
 test('본문 상자가 없는 화면에서도 window를 올린다', async () => {
   globalThis.document.getElementById = () => null
   await router.push('/onboarding')

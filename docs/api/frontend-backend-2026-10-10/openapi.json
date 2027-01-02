@@ -77855,6 +77855,19 @@
             "type": "string",
             "format": "date-time"
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_PROGRESS",
+              "ANSWERED",
+              "HOLD"
+            ]
+          },
+          "reply": {
+            "type": "string",
+            "maxLength": 20000
+          },
           "stage": {
             "type": "string",
             "enum": [
@@ -77880,7 +77893,7 @@
             "description": "아직 볼 수 있는 스크린샷 장수. 지웠거나 만료된 것은 빠진다."
           }
         },
-        "additionalProperties": true
+        "additionalProperties": false
       },
       "AdminTicket": {
         "type": "object",

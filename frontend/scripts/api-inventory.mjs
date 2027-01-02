@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { API_DOCUMENT_DATE, API_STATUS, implementationStatus, isMultipartTwin, statusSummary } from './api-status.mjs'
+import { API_STATUS, implementationStatus, isMultipartTwin, statusSummary } from './api-status.mjs'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const source = path.join(root, 'backend/src/main/java/kr/timebar/diary')
 function walk(dir) {
@@ -29,7 +29,7 @@ if (new Set(keys).size !== keys.length) throw new Error('Duplicate endpoint mapp
 const counts = statusSummary(rows, 'status')
 const chatCount = rows.filter(row => row.controller === 'ChatController').length
 const output = '# 현재 API 목록 — 소스 자동 대조\n\n' +
-  '기준 ' + API_DOCUMENT_DATE + '. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.\n\n' +
+  '생성할 때의 소스 기준. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.\n\n' +
   '총 ' + rows.length + '개. 기존 지정 계약 검증 ' + counts.completed + ', 서비스 연결 ' + counts.connected +
   ', 외부 제공자 경계 ' + counts.boundary + ', 미구현 stub ' + counts.stub + ', 공용 메모리 시연 ' + counts.memory + '.\n\n' +
   '| 상태 | 의미 |\n|---|---|\n' +

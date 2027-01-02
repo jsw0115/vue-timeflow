@@ -1,8 +1,8 @@
 # 현재 /api 소스 계약 상세
 
-기준 2026-10-10. Java 소스에서 생성한 정적 계약이며 DB 실행 결과가 아닙니다. 목표 /api/v1과 구분합니다.
+생성할 때의 Java 소스에서 만든 정적 계약이며 DB 실행 결과가 아닙니다. 목표 /api/v1과 구분합니다.
 
-총 455개: 이번 구현 완료 10, 기존 서비스 연결 432, 미구현 stub 0, 공용 메모리 시연 0.
+총 455개: 이번 구현 완료 10, 기존 서비스 연결 432, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
 
 [전체 구현 상태 목록](../api/current-api-inventory.md) · [사전 구현 설계](../api/implementation-plan-2026-10-03.md) · [체크리스트·플래너 상세 계약](../api/task-planner-contract.md). 구현 완료는 이번 신규 모듈의 소스·단위·MockMvc HTTP 계약 검증 범위이며 별도의 [MySQL·Redis 복구 검증](../development/database-recovery-2026-10-03.md)과 함께 확인합니다. 프런트엔드 연결 완료를 뜻하지 않습니다.
 
@@ -10,12 +10,12 @@
 
 - 응답은 success/data/message 3필드입니다. 내부 ErrorCode는 JSON에 노출되지 않으므로 아래 코드명을 클라이언트가 받는다고 가정하지 마세요.
 - SecurityConfig는 공개 인증 경로 외 JWT를 요구하고, /api/admin/**은 ADMIN 역할과 2단계 확인(켠 서버)까지 요구합니다.
-- JSON Content-Type: application/json, Accept: application/json. STT stub만 multipart/form-data; boundary는 HTTP 클라이언트가 지정합니다.
+- JSON Content-Type: application/json, Accept: application/json. 파일을 올리는 요청은 multipart/form-data; boundary는 HTTP 클라이언트가 지정합니다.
 - 현재 CORS 허용 헤더는 Authorization/Content-Type/X-Request-Id/Idempotency-Key뿐입니다. 목표 If-Match/CSRF/ETag 사용에는 서버 설정 변경이 필요합니다.
 - JSON 형식·enum·경로/쿼리 자료형·필수 쿼리 누락·Bean Validation 오류는400입니다. IllegalArgumentException/NoSuchElementException은400, ApiException은 지정 상태를 따릅니다.
 - 낙관적 잠금·DB 동시 변경 충돌은409입니다. 예상하지 못한 실패는 상세 정보를 숨긴500이며 서버 로그에는 예외 유형·스택 위치만 기록합니다.
 - 지금 DB 구조는 [현재 DB 문서](../database/current-database.md)를 따릅니다.
-- 예시는 DTO 자료형으로 생성한 합성 데이터입니다. 서비스 기본값·실제 응답 값은 DB/시간에 따라 달라집니다. 기록 본문 Map 기반 stub에는 필수 필드 계약 자체가 아직 없습니다.
+- 예시는 DTO 자료형으로 생성한 합성 데이터입니다. 서비스 기본값·실제 응답 값은 DB/시간에 따라 달라집니다. 본문을 Map으로 받는 요청의 필드는 [연동 명세](../api/frontend-backend-2026-10-10/specification.md)를 봅니다.
 
 ## 공통 오류
 
@@ -32,9 +32,9 @@
 | COMMUNITY_RESTRICTED | 403 | 커뮤니티 이용이 제한됐어요. | 계정 상태/잠금/권한 확인 후 대기 |
 | NOT_FOUND | 404 | 요청한 리소스를 찾을 수 없습니다. | requestId 또는 요청 시각으로 서버 로그 확인 |
 | CONFLICT | 409 | 요청이 현재 상태와 충돌합니다. | 중복 여부·현재 상태 확인 |
-| TWO_FACTOR_REQUIRED | undefined | 코드를 한 번 더 확인해 주세요 | requestId 또는 요청 시각으로 서버 로그 확인 |
+| TWO_FACTOR_REQUIRED | 428 | 코드를 한 번 더 확인해 주세요 | 2단계 확인 뒤 다시 요청 |
 | RATE_LIMITED | 429 | 요청이 많습니다. 잠시 후 다시 시도해주세요. | requestId 또는 요청 시각으로 서버 로그 확인 |
-| SERVICE_UNAVAILABLE | undefined | 외부 서비스 연동 설정이 필요합니다. | requestId 또는 요청 시각으로 서버 로그 확인 |
+| SERVICE_UNAVAILABLE | 503 | 외부 서비스 연동 설정이 필요합니다. | 연동 설정 확인 |
 | INTERNAL_ERROR | 500 | 서버 오류가 발생했습니다. | requestId 또는 요청 시각으로 서버 로그 확인 |
 
 ```json
@@ -260,7 +260,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -370,7 +370,7 @@
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -401,7 +401,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -500,7 +500,7 @@
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -531,7 +531,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -600,7 +600,7 @@
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 아니오 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -693,7 +693,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String, Object> | 아니오 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -986,7 +986,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1017,7 +1017,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1048,7 +1048,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1127,7 +1127,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1204,7 +1204,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1300,7 +1300,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1382,7 +1382,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1413,7 +1413,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1484,7 +1484,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1515,7 +1515,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1733,7 +1733,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1775,7 +1775,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1808,7 +1808,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1850,7 +1850,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1893,7 +1893,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -1924,7 +1924,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2029,7 +2029,7 @@
 | path | date | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2292,7 +2292,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2322,7 +2322,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2342,7 +2342,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2389,7 +2389,7 @@
 | path | projectId | String | 예 | 없음 |
 | body | body | Map<String, Object> | 아니오 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2485,7 +2485,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2540,7 +2540,7 @@
 | path | reportKey | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2616,7 +2616,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2671,7 +2671,7 @@
 | path | section | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2726,7 +2726,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -2831,7 +2831,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3005,7 +3005,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3060,7 +3060,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3131,7 +3131,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3225,7 +3225,7 @@
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3257,7 +3257,7 @@
 | path | resultId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3305,7 +3305,7 @@
 | path | resultId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3397,7 +3397,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3427,7 +3427,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3457,7 +3457,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3512,7 +3512,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3656,7 +3656,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3689,7 +3689,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3731,7 +3731,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -3773,7 +3773,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4163,7 +4163,7 @@
 | path | roomId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4229,7 +4229,7 @@
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4259,7 +4259,7 @@
 |---|---|---|---|---|
 | multipart | file | MultipartFile | 예 | 없음 |
 
-file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니다. 파일 허용량·MIME 검증 계약은 미정입니다.
+외부 제공자가 연결되지 않아 파일을 처리하지 않고 503을 돌려줍니다.
 
 성공 응답 예시:
 
@@ -4331,7 +4331,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4361,7 +4361,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4485,7 +4485,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4515,7 +4515,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4610,7 +4610,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4641,7 +4641,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4686,7 +4686,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4717,7 +4717,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4762,7 +4762,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -4892,7 +4892,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | query | yearsBand | String | 아니오 | 없음 |
 | query | consent | boolean | 아니오 | false |
 
-file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니다. 파일 허용량·MIME 검증 계약은 미정입니다.
+파일의 크기·형식 조건은 [연동 명세](../api/frontend-backend-2026-10-10/specification.md)와 서비스 소스를 봅니다.
 
 성공 응답 예시:
 
@@ -4952,7 +4952,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5006,7 +5006,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5086,7 +5086,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5139,7 +5139,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5377,7 +5377,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | multipart | file | MultipartFile | 예 | 없음 |
 
-file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니다. 파일 허용량·MIME 검증 계약은 미정입니다.
+파일의 크기·형식 조건은 [연동 명세](../api/frontend-backend-2026-10-10/specification.md)와 서비스 소스를 봅니다.
 
 성공 응답 예시:
 
@@ -5404,7 +5404,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | jobId | String | 예 | 없음 |
 | multipart | file | MultipartFile | 예 | 없음 |
 
-file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니다. 파일 허용량·MIME 검증 계약은 미정입니다.
+파일의 크기·형식 조건은 [연동 명세](../api/frontend-backend-2026-10-10/specification.md)와 서비스 소스를 봅니다.
 
 성공 응답 예시:
 
@@ -5432,7 +5432,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | postId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5465,7 +5465,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | commentId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5496,7 +5496,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | userId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5553,7 +5553,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5610,7 +5610,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5641,7 +5641,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -5718,7 +5718,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6344,7 +6344,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 아니오 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6374,7 +6374,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 아니오 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6533,7 +6533,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6564,7 +6564,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6595,7 +6595,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6626,7 +6626,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6657,7 +6657,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6688,7 +6688,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6735,7 +6735,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | query | groupId | String | 아니오 | 없음 |
 | query | domain | String | 아니오 | memo |
 
-file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니다. 파일 허용량·MIME 검증 계약은 미정입니다.
+파일의 크기·형식 조건은 [연동 명세](../api/frontend-backend-2026-10-10/specification.md)와 서비스 소스를 봅니다.
 
 성공 응답 예시:
 
@@ -6786,7 +6786,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6905,7 +6905,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -6936,7 +6936,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7031,7 +7031,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | date | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7189,7 +7189,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7220,7 +7220,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7251,7 +7251,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7303,7 +7303,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7401,7 +7401,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7453,7 +7453,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7510,7 +7510,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7594,7 +7594,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7625,7 +7625,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7724,7 +7724,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7756,7 +7756,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7855,7 +7855,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7886,7 +7886,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -7985,7 +7985,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8016,7 +8016,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8114,7 +8114,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8145,7 +8145,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8244,7 +8244,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8275,7 +8275,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8373,7 +8373,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8404,7 +8404,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8500,7 +8500,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8531,7 +8531,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8563,7 +8563,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8659,7 +8659,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8690,7 +8690,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -8788,7 +8788,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | date | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9210,7 +9210,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9265,7 +9265,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9311,7 +9311,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9366,7 +9366,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9437,7 +9437,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | userId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9495,7 +9495,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9527,7 +9527,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | postId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9600,7 +9600,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | postId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9632,7 +9632,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | postId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9687,7 +9687,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9719,7 +9719,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | challengeId | String | 예 | 없음 |
 | body | body | Map<String,Object> | 아니오 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -9767,7 +9767,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | date | String | 예 | 없음 |
 | body | body | Map<String,Object> | 아니오 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -10417,7 +10417,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | multipart | file | MultipartFile | 예 | 없음 |
 | query | itemId | String | 예 | 없음 |
 
-file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니다. 파일 허용량·MIME 검증 계약은 미정입니다.
+파일의 크기·형식 조건은 [연동 명세](../api/frontend-backend-2026-10-10/specification.md)와 서비스 소스를 봅니다.
 
 성공 응답 예시:
 
@@ -10444,7 +10444,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -10512,7 +10512,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -10571,7 +10571,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 - 상태: **서비스 연결 · 검증 범위 별도**
 - 소스: PortfolioLinkController.java
 - 요청 URL: http://localhost:8080/api/public/portfolios/{token} (로컬 예시)
-- 헤더: Authorization: Bearer <access-token>, Accept: application/json
+- 헤더: Authorization 없음, Accept: application/json
 - 성공 HTTP: 200; ApiResponse<?>
 
 | 위치 | 파라미터 | Java 타입 | 필수 | 기본값 |
@@ -10588,14 +10588,14 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 }
 ```
 
-오류 처리: JWT 누락/무효 401 → 로그인 확인. 본문 검증 위반 400 → DTO 필수값 확인; 서비스 충돌 시409 → 현재 상태 재조회; 미처리 예외500 → 로그 확인. 개별 에러코드 필드는 아직 없으며 공통 오류 표를 참고합니다.
+오류 처리: 본문 검증 위반 400 → DTO 필수값 확인; 서비스 충돌 시409 → 현재 상태 재조회; 미처리 예외500 → 로그 확인. 개별 에러코드 필드는 아직 없으며 공통 오류 표를 참고합니다.
 
 ### POST /api/public/portfolios/{token}/unlock
 
 - 상태: **서비스 연결 · 검증 범위 별도**
 - 소스: PortfolioLinkController.java
 - 요청 URL: http://localhost:8080/api/public/portfolios/{token}/unlock (로컬 예시)
-- 헤더: Authorization: Bearer <access-token>, Accept: application/json, Content-Type: application/json
+- 헤더: Authorization 없음, Accept: application/json, Content-Type: application/json
 - 성공 HTTP: 200; ApiResponse<?>
 
 | 위치 | 파라미터 | Java 타입 | 필수 | 기본값 |
@@ -10603,7 +10603,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | token | String | 예 | 없음 |
 | body | body | Map<String,Object> | 아니오 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -10619,14 +10619,14 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 }
 ```
 
-오류 처리: JWT 누락/무효 401 → 로그인 확인. 본문 검증 위반 400 → DTO 필수값 확인; 서비스 충돌 시409 → 현재 상태 재조회; 미처리 예외500 → 로그 확인. 개별 에러코드 필드는 아직 없으며 공통 오류 표를 참고합니다.
+오류 처리: 본문 검증 위반 400 → DTO 필수값 확인; 서비스 충돌 시409 → 현재 상태 재조회; 미처리 예외500 → 로그 확인. 개별 에러코드 필드는 아직 없으며 공통 오류 표를 참고합니다.
 
 ### GET /api/public/portfolios/{token}/attachments/{id}
 
 - 상태: **서비스 연결 · 검증 범위 별도**
 - 소스: PortfolioLinkController.java
 - 요청 URL: http://localhost:8080/api/public/portfolios/{token}/attachments/{id} (로컬 예시)
-- 헤더: Authorization: Bearer <access-token>, Accept: application/json
+- 헤더: Authorization 없음, Accept: application/json
 - 성공 HTTP: 200; ApiResponse<void>
 
 | 위치 | 파라미터 | Java 타입 | 필수 | 기본값 |
@@ -10644,14 +10644,14 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 }
 ```
 
-오류 처리: JWT 누락/무효 401 → 로그인 확인. 본문 검증 위반 400 → DTO 필수값 확인; 서비스 충돌 시409 → 현재 상태 재조회; 미처리 예외500 → 로그 확인. 개별 에러코드 필드는 아직 없으며 공통 오류 표를 참고합니다.
+오류 처리: 본문 검증 위반 400 → DTO 필수값 확인; 서비스 충돌 시409 → 현재 상태 재조회; 미처리 예외500 → 로그 확인. 개별 에러코드 필드는 아직 없으며 공통 오류 표를 참고합니다.
 
 ### POST /api/public/portfolios/{token}/attachments/{id}
 
 - 상태: **서비스 연결 · 검증 범위 별도**
 - 소스: PortfolioLinkController.java
 - 요청 URL: http://localhost:8080/api/public/portfolios/{token}/attachments/{id} (로컬 예시)
-- 헤더: Authorization: Bearer <access-token>, Accept: application/json, Content-Type: application/json
+- 헤더: Authorization 없음, Accept: application/json, Content-Type: application/json
 - 성공 HTTP: 200; ApiResponse<void>
 
 | 위치 | 파라미터 | Java 타입 | 필수 | 기본값 |
@@ -10660,7 +10660,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 아니오 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -10676,7 +10676,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 }
 ```
 
-오류 처리: JWT 누락/무효 401 → 로그인 확인. 본문 검증 위반 400 → DTO 필수값 확인; 서비스 충돌 시409 → 현재 상태 재조회; 미처리 예외500 → 로그 확인. 개별 에러코드 필드는 아직 없으며 공통 오류 표를 참고합니다.
+오류 처리: 본문 검증 위반 400 → DTO 필수값 확인; 서비스 충돌 시409 → 현재 상태 재조회; 미처리 예외500 → 로그 확인. 개별 에러코드 필드는 아직 없으며 공통 오류 표를 참고합니다.
 
 ### GET /api/work/records
 
@@ -10744,7 +10744,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -10775,7 +10775,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -10874,7 +10874,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -10905,7 +10905,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11004,7 +11004,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11035,7 +11035,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11134,7 +11134,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11165,7 +11165,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11299,7 +11299,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11330,7 +11330,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11428,7 +11428,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11459,7 +11459,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | id | String | 예 | 없음 |
 | body | body | Map<String,Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11530,7 +11530,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | date | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11638,7 +11638,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | monday | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11690,7 +11690,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11756,7 +11756,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11801,7 +11801,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11897,7 +11897,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 |---|---|---|---|---|
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -11952,7 +11952,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | kind | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -12007,7 +12007,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | month | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -12038,7 +12038,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | month | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -12069,7 +12069,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | path | month | String | 예 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}
@@ -12125,7 +12125,7 @@ file: 바이너리 파일. 현재 stub은 STT 변환을 수행하지 않습니�
 | header | Idempotency-Key | String | 아니오 | 없음 |
 | body | body | Map<String, Object> | 예 | 없음 |
 
-요청 본문 예시 (stub: 임의 JSON, 필드 미정의):
+요청 본문 예시 (자료형은 Map, 필드는 연동 명세를 봅니다):
 
 ```json
 {}

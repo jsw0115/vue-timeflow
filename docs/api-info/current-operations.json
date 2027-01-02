@@ -4796,7 +4796,7 @@
     "status": 200,
     "responseType": "List<PlannerItem>",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false
   },
@@ -4814,7 +4814,7 @@
     "status": 201,
     "responseType": "PlannerItem",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false
   },
@@ -4838,7 +4838,7 @@
     "status": 200,
     "responseType": "PlannerItem",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false
   },
@@ -4868,7 +4868,7 @@
     "status": 200,
     "responseType": "PlannerItem",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false
   },
@@ -4892,7 +4892,7 @@
     "status": 204,
     "responseType": "void",
     "controller": "PlannerController",
-    "kind": "공용 메모리 시연",
+    "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false
   },
@@ -8653,7 +8653,7 @@
     "controller": "PortfolioLinkController",
     "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
-    "public": false
+    "public": true
   },
   {
     "method": "POST",
@@ -8677,7 +8677,7 @@
     "controller": "PortfolioLinkController",
     "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
-    "public": false
+    "public": true
   },
   {
     "method": "GET",
@@ -8701,7 +8701,7 @@
     "controller": "PortfolioLinkController",
     "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
-    "public": false
+    "public": true
   },
   {
     "method": "POST",
@@ -8731,7 +8731,7 @@
     "controller": "PortfolioLinkController",
     "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
-    "public": false
+    "public": true
   },
   {
     "method": "GET",
