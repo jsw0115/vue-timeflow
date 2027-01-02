@@ -269,8 +269,8 @@ test('CareerDocsView 공개 범위: radio가 아니라 group+aria-label+aria-pre
 })
 // ---- 묶음 D 끝 ----
 
-// 이름을 붙이지 않는 묶음: 홈·다이어리는 덩어리가 다른 작업, 휴지통은 photo-trash 설계, components/patterns는 실제 화면이 아닌 시연 부품이다
-const UNNAMED_OK = /^(views\/home\/HomeView|views\/diary\/DiaryEntryView|views\/trash\/TrashView)\.vue$|^components\/patterns\//
+// 이름을 붙이지 않는 묶음: 휴지통은 photo-trash 설계, components/patterns는 실제 화면이 아닌 시연 부품이다
+const UNNAMED_OK = /^views\/trash\/TrashView\.vue$|^components\/patterns\//
 test('버튼 묶음(.filter)은 모두 role="group"과 이름이 있다', () => {
   const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.vue') && !UNNAMED_OK.test(file))
   const unnamed = files.flatMap((file) => (src(file).match(/<div class="filter"[^\n]*?>/g) ?? []).filter((tag) => !(/ role="(radio)?group"/.test(tag) && / :?aria-label="[^"]+"/.test(tag))).map((tag) => `${file} ${tag}`))
