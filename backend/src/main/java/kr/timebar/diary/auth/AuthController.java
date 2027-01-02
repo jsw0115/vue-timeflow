@@ -10,6 +10,7 @@ import kr.timebar.diary.auth.dto.RefreshRequest;
 import kr.timebar.diary.auth.dto.SignupRequest;
 import kr.timebar.diary.auth.dto.SignupResponse;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
+import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiResponse;
 import kr.timebar.diary.security.CurrentUser;
 import kr.timebar.diary.security.JwtTokenProvider;
@@ -26,6 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.util.WebUtils;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -59,7 +62,15 @@ public class AuthController {
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         Cookie device = WebUtils.getCookie(currentRequest(), DEVICE_COOKIE);
         loginFailures.check(clientAddress());
-        var result = authService.login(request, device == null ? null : device.getValue());
+        Map.Entry<LoginResponse, String> result;
+        try {
+            result = authService.login(request, device == null ? null : device.getValue());
+        } catch (ApiException refused) {
+            throw refused;
+        } catch (RuntimeException failed) {
+            loginFailures.forget(clientAddress()); // 서버 오류는 로그인 실패가 아니다
+            throw failed;
+        }
         loginFailures.forget(clientAddress());
         // 코드를 확인해야 하는 계정은 확인표만 받는다. 아직 로그인이 아니라 기기 표시가 없다
         if (result.getValue() == null) return ResponseEntity.ok(ApiResponse.ok(result.getKey()));

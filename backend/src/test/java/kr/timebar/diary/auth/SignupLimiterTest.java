@@ -108,6 +108,17 @@ class SignupLimiterTest {
         assertNull(login(controller, "right"));
     }
 
+    @Test void onlyRefusedLoginsAreCountedNotServerErrors() {
+        AuthService service = mock(AuthService.class);
+        AuthController controller = loginController(service);
+        from("203.0.113.7");
+        doThrow(new IllegalStateException("db")).when(service).login(any(), any());
+        for (int i = 0; i < 60; i++) assertThrows(IllegalStateException.class, () -> login(controller, "right"));
+        reset(service);
+        doReturn(new AbstractMap.SimpleEntry<LoginResponse, String>(mock(LoginResponse.class), null)).when(service).login(any(), any());
+        assertNull(login(controller, "right"));
+    }
+
     @Test void failedLoginsSentTogetherAreCountedToo() throws Exception {
         AuthService service = mock(AuthService.class);
         AuthController controller = loginController(service);
