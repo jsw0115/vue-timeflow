@@ -110,7 +110,7 @@ const arrays = { tags: array(string()), achievements: array(string()), skillTags
 const featureSource = java.find(source => source.includes('public enum FeatureType'))
 for (const match of featureSource.matchAll(/(\w+)\("([^"]*)",\s*"([^"]*)"\)/g)) {
   const [_, name, fields] = match, required = match[3].split(' ').filter(Boolean)
-  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'WORK_LOG_HISTORY', 'DISMISSED_REMINDER', 'TEAM_RESULT_APPROVAL'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
+  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'WORK_LOG_HISTORY', 'WORK_IMPORT_UNDO', 'DISMISSED_REMINDER', 'TEAM_RESULT_APPROVAL'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
   const properties = {}
   for (const field of fields.split(' ')) {
     properties[field] = booleans.has(field) ? boolean : numbers[field] ?? arrays[field] ?? (['date', 'startDate', 'endDate', 'from', 'to', 'deadline', 'appliedDate', 'interviewDate'].includes(field) ? date : ['startedAt', 'endedAt'].includes(field) ? { type: 'string', format: 'date-time' } : field === 'value' ? { oneOf: [{ type: 'object', additionalProperties: true }, { type: 'array', items: {} }] } : field === 'recurrence' ? ref('Recurrence') : field === 'goal' ? ref('Goal') : string(['body', 'handover', 'problem', 'process', 'outcome', 'contribution', 'duties', 'motivation', 'competency', 'problemSolving', 'collaboration', 'growth'].includes(field) ? 20000 : 200))
@@ -151,6 +151,9 @@ schemas.WORK_LABORUpsert.description = '한 달의 공수 계산표. items는 �
 schemas.WORK_HANDOVERCreate.description = '저장한 때의 프로젝트 이름·MD·작업 제목을 그대로 담는다. from~to는 최대 400일이다. 저장 크기는 최대 1 MiB다. 비밀번호로 보이는 줄은 화면이 저장 전에 묻고 내보낼 때 빼며 서버는 막지 않는다.'
 schemas.MONEYCreate.description = 'KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.'
 schemas.WORK_RECORDCreate.description = '종료 일시는 시작 이후. 반차는 같은 날짜와 half 필수. 연차는 leaveDays 0.5일 단위. 외근·출장은 location, 출장은 expense, 외근의 transport·expense는 선택. booking·approval·claim(교통 예약·비용 결재·청구)은 외근·출장만 todo·done이고 빈 값이면 해당 없음. 이직은 toCompany/role 필수.'
+const { date: _logDate, version: _logVersion, ...importLogProperties } = schemas.WORK_LOGUpsert.properties
+const workImportSummary = object({ createdAt: { type: 'string', format: 'date-time' }, count: integer(1, 800) }, ['createdAt', 'count'])
+schemas.WorkImportRequest = object({ days: { type: 'array', minItems: 1, maxItems: 800, items: object({ date: { type: 'string', format: 'date' }, version: integer(1), log: object(importLogProperties, ['items']) }, ['date', 'log']) } }, ['days'])
 schemas.WORK_LOGUpsert.description = '하루 1건의 업무일지. items는 작업(상태 done·doing·planned, excluded면 보고에서 뺀다), shares는 직접 나눈 공수다. 덮어쓰면 바로 전 내용이 이력에 남고 날짜마다 최근 20개를 둔다. 비밀번호로 보이는 줄은 화면이 저장 전에 묻고 서버는 막지 않는다.'
 schemas.WORK_WEEKUpsert.description = '그 주 월요일을 키로 하는 차주 계획. carried는 넘어온 주 수다.'
 schemas.WORK_TEMPLATEUpsert.description = '주간보고 양식. project·sub·item·detail은 빈 값도 되고 앞 공백에 뜻이 있어 다듬지 않는다.'
@@ -235,7 +238,7 @@ const custom = {
   'POST /api/contacts/{id}/account': { ...object({ version: integer(1) }, ['version']), description: '연락처 이메일과 정확히 같은 활성 계정을 찾아 accountId·accountNickname을 넣는다(Q-21). 이메일이 없으면 400, 없는 계정·자기 자신·차단은 같은 404, 사람 찾기와 같은 1분 20번 제한(429). 일반 저장에서는 이 두 값을 받지 않고, 이메일이 바뀌면 연결을 끊는다.' },
   'POST /api/events/templates/{id}/apply': object({ date, startTime: string(5) }, ['date', 'startTime']),
   'POST /api/planner/templates/{id}/apply': object({ date }, ['date']),
-  'PUT /api/planner/reviews/{date}': ref('REVIEWDateUpsert'), 'PUT /api/planner/canvas': ref('BOARDUpsert'), 'PUT /api/work/logs/{date}': ref('WORK_LOGUpsert'), 'PUT /api/work/weeks/{monday}': ref('WORK_WEEKUpsert'), 'PUT /api/work/report-template': ref('WORK_TEMPLATEUpsert'), 'PUT /api/work/rates': ref('WORK_RATEUpsert'), 'PUT /api/work/classify/{kind}': ref('WORK_CLASSIFYUpsert'), 'PUT /api/work/labor/{month}': ref('WORK_LABORUpsert'), 'POST /api/work/labor/{month}/confirm': object({ version: integer(1) }, ['version']), 'POST /api/work/labor/{month}/unlock': object({ version: integer(1) }, ['version']), 'POST /api/work/handovers': ref('WORK_HANDOVERCreate'), 'POST /api/user/withdrawal': { ...object({ password: { ...string(), minLength: 1 }, code: string(), recoveryCode: string() }, ['password']), description: needsCode }, 'PUT /api/work/resume': ref('RESUMEUpsert'), 'PUT /api/work/cover-letter': ref('COVER_LETTERUpsert'),
+  'PUT /api/planner/reviews/{date}': ref('REVIEWDateUpsert'), 'PUT /api/planner/canvas': ref('BOARDUpsert'), 'PUT /api/work/logs/{date}': ref('WORK_LOGUpsert'), 'PUT /api/work/weeks/{monday}': ref('WORK_WEEKUpsert'), 'PUT /api/work/report-template': ref('WORK_TEMPLATEUpsert'), 'PUT /api/work/daily-template': ref('WORK_TEMPLATEUpsert'), 'POST /api/work/imports': ref('WorkImportRequest'), 'PUT /api/work/rates': ref('WORK_RATEUpsert'), 'PUT /api/work/classify/{kind}': ref('WORK_CLASSIFYUpsert'), 'PUT /api/work/labor/{month}': ref('WORK_LABORUpsert'), 'POST /api/work/labor/{month}/confirm': object({ version: integer(1) }, ['version']), 'POST /api/work/labor/{month}/unlock': object({ version: integer(1) }, ['version']), 'POST /api/work/handovers': ref('WORK_HANDOVERCreate'), 'POST /api/user/withdrawal': { ...object({ password: { ...string(), minLength: 1 }, code: string(), recoveryCode: string() }, ['password']), description: needsCode }, 'PUT /api/work/resume': ref('RESUMEUpsert'), 'PUT /api/work/cover-letter': ref('COVER_LETTERUpsert'),
   'POST /api/work/portfolio-links': { ...object({ itemIds: array(string(100)), scope: { type: 'string', enum: ['public', 'link'] }, expiresInDays: { type: 'integer', enum: [1, 7, 30, 90] }, password: { type: 'string', minLength: 4, maxLength: 100 } }, ['itemIds']), description: '고른 포트폴리오 항목만 여는 링크(Q-22). scope 기본 link: 1·7·30·90일(기본 90, DEC-61) 뒤 만료, 검색 차단, 주소는 이 응답에서 한 번만 보인다. public: 만료 없음, 목록에서 주소를 다시 보인다. 열린 링크는 20개까지(넘으면 409). password(Q-39)는 link에만 선택으로 받고 해시만 저장한다. public에 보내면 400.' },
   'POST /api/public/portfolios/{token}/unlock': { ...object({ password: string(100) }, ['password']), description: '비밀번호가 걸린 링크 열기(Q-39). 맞으면 공개 항목, 틀리면 401, 틀린 횟수가 10번이 되면 403(잠김). 비밀번호가 없는 링크는 바로 내용을 준다. 만료·닫힘은 404.' },
   'PUT /api/work/portfolio-attachments/{id}': { ...object({ shared: boolean }, ['shared']), description: '내 첨부를 공개 링크에 포함할지 바꾼다(PR-26 ②). 기본값은 false(공개 링크에 포함 안 함). 켠 파일만 링크로 내려받을 수 있고, 링크를 만든 뒤에 바꿔도 읽는 때 바로 반영된다. 모르는 필드와 불리언이 아닌 값은 400, 내 첨부가 아니면 404.' },
@@ -462,6 +465,9 @@ const responseOverrides = {
   'PUT /api/work/logs/{date}': ref('WORK_LOGResponse'), 'GET /api/work/logs/{date}/history': array(object({ savedAt: { type: 'string', format: 'date-time' }, log: ref('WORK_LOGUpsert') }, ['savedAt', 'log'])),
   'GET /api/work/weeks/{monday}': object({ plan: orNull('WORK_WEEKResponse'), previous: orNull('WORK_WEEKResponse') }, ['plan', 'previous']), 'PUT /api/work/weeks/{monday}': ref('WORK_WEEKResponse'),
   'GET /api/work/report-template': orNull('WORK_TEMPLATEResponse'), 'PUT /api/work/report-template': ref('WORK_TEMPLATEResponse'),
+  'GET /api/work/daily-template': orNull('WORK_TEMPLATEResponse'), 'PUT /api/work/daily-template': ref('WORK_TEMPLATEResponse'),
+  'POST /api/work/imports': workImportSummary, 'GET /api/work/imports/last': { anyOf: [workImportSummary, { type: 'null' }] },
+  'POST /api/work/imports/last/undo': object({ restored: integer(0), removed: integer(0), kept: array({ type: 'string', format: 'date' }) }, ['restored', 'removed', 'kept']),
   'GET /api/work/rates': orNull('WORK_RATEResponse'), 'PUT /api/work/rates': ref('WORK_RATEResponse'),
   'GET /api/work/classify/{kind}': orNull('WORK_CLASSIFYResponse'), 'PUT /api/work/classify/{kind}': ref('WORK_CLASSIFYResponse'),
   'GET /api/work/labor/{month}': orNull('WORK_LABORResponse'), 'PUT /api/work/labor/{month}': ref('WORK_LABORResponse'), 'POST /api/work/labor/{month}/confirm': ref('WORK_LABORResponse'), 'POST /api/work/labor/{month}/unlock': ref('WORK_LABORResponse'),
@@ -542,12 +548,17 @@ const operationNotes = {
   'DELETE /api/mentor/applications/pending': '대기 신청을 취소하고 증빙 파일을 지운다. 기존 승인은 그대로다. 대기 신청이 없으면 404, 정지·탈퇴 신청 계정은 403.',
   'GET /api/work/days': 'from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 업무 기록이며 취소·다른 담당자 것도 준다(화면이 거른다). holidayYears는 서버가 공휴일 목록을 가진 연도 전부다.',
   'PUT /api/work/logs/{date}': singleDocNote + ' 내용이 같으면 이력을 남기지 않는다.',
-  'DELETE /api/work/logs/{date}': '그 날의 이력도 함께 지운다.',
+  'DELETE /api/work/logs/{date}': '그 날의 이력과 가져오기 되돌리기 자료도 함께 지운다.',
   'GET /api/work/logs/{date}/history': '최신이 먼저다. savedAt은 그 내용을 저장했던 시각이다. 되돌리기는 log를 지금 version으로 다시 PUT한다.',
   'GET /api/work/weeks/{monday}': 'plan은 그 주에 저장한 계획, previous는 그 앞 주들 가운데 마지막으로 저장한 계획이다. 월요일이 아니면 400이다.',
   'PUT /api/work/weeks/{monday}': singleDocNote,
   'PUT /api/work/report-template': singleDocNote,
   'DELETE /api/work/report-template': '기본 양식으로 돌린다. version을 빼면 지금 있는 것을 지우고, 없어도 204다.',
+  'PUT /api/work/daily-template': singleDocNote,
+  'DELETE /api/work/daily-template': '기본 양식으로 돌린다. version을 빼면 지금 있는 것을 지우고, 없어도 204다.',
+  'POST /api/work/imports': '날짜별 일지를 한 번에 저장한다. log는 PUT /api/work/logs/{date} 본문에서 date·version을 뺀 것이고, 그 날 일지가 있으면 version을 보낸다. 일지가 있는데 version이 없거나 다르면, 일지가 없는데 version을 보내면 409이고 어느 날도 바뀌지 않는다. 날짜 중복·801일 이상·모르는 칸·일지 검증 실패는 400이다. 같은 Idempotency-Key와 같은 본문으로 다시 보내면 다시 쓰지 않고 지금의 가져오기 요약을 준다(되돌리기 자료가 없으면 404).',
+  'GET /api/work/imports/last': '되돌릴 수 있는 마지막 가져오기의 시각과 남은 날 수. 없으면 null이다.',
+  'POST /api/work/imports/last/undo': '마지막 가져오기를 되돌린다. 새로 생긴 날은 지우고 겹친 날은 앞 내용으로 저장한다. 가져온 뒤 고친 날은 두고 kept에 날짜를 준다. 되돌릴 것이 없으면 404다.',
   'PUT /api/work/rates': singleDocNote,
   'GET /api/work/classify/{kind}': 'kind는 categories(실적 분류와 옮긴 작업) 또는 defects(결함·개선 유형)다. 다른 값은 404다.',
   'PUT /api/work/classify/{kind}': singleDocNote,
