@@ -238,3 +238,25 @@ test('겹치는 계획의 긴 제목은 줄을 바꿔 시트 폭 안에 남는�
   assert.match(source, /\.plan-sheet \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
   assert.match(source, /\.plan-sheet-others \.tb-button \{[^}]*white-space: normal/)
 })
+
+const held = () => { let release; return { wait: new Promise((resolve) => { release = resolve }), release: () => release() } }
+
+test('저장이 끝나면 블록으로 포커스를 돌리되, 화면 밖 다른 곳에 있는 포커스는 옮기지 않는다', async () => {
+  let gate = held()
+  await signIn(async (method, path, body) => { if (method !== 'PUT') return [200, []]; await gate.wait; return [200, { ...body, version: body.version + 1 }] })
+  const s = await timeline({ blocks: [shownBlock(blockRow())] })
+  await s.open('보고서')
+  let saved = s.sheet().onSave(TIMES); await settle()
+  gate.release(); await saved; await nextTick()
+  // 가짜 노드는 서로를 가리켜 assert.equal의 차이 출력이 끝나지 않는다. ===로 본다
+  assert.ok(document.activeElement === s.button('보고서'), '시트에서 저장하면 블록으로 돌아온다')
+
+  gate = held()
+  await s.open('보고서')
+  saved = s.sheet().onSave(TIMES); await settle()
+  s.sheet().onClose(); await nextTick()
+  const outside = { tag: 'input' }
+  document.activeElement = outside
+  gate.release(); await saved; await nextTick()
+  assert.ok(document.activeElement === outside, '바깥 포커스는 그대로다')
+})

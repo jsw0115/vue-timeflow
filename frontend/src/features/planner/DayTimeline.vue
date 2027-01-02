@@ -176,7 +176,8 @@ async function keep(target, next, job) {
   try { result = await job() } finally { saving.delete(lock) }
   if (session.userId !== owner) return
   if (result.status === 'saved') {
-    if (openKey.value === key) closeSheet()
+    const closedSheet = openKey.value === key
+    if (closedSheet) closeSheet()
     const message = owner ? tr('{title}: {date} {from}–{to}로 바꿨어요', { title, date: target.startDate, from: next.startTime, to: next.endTime }) : tr('이 브라우저에 저장했어요')
     toast.value = { message, undo: result.undo && (() => keep({ ...target, startTime: next.startTime, endTime: next.endTime }, { startTime, endTime }, result.undo)) }
     // 날짜를 옮겨 보고 있으면 포커스를 건드리지 않는다
@@ -184,6 +185,9 @@ async function keep(target, next, job) {
     await nextTick()
     ;(root.value?.querySelector(`[data-key="${key}"]`) ?? scroller.value)?.focus()
     return
+    // 그사이 다른 곳에 치고 있으면 포커스를 가져오지 않는다. 이 저장이 시트를 닫았거나 body·타임라인 안일 때만 옮긴다
+    const at = document.activeElement
+    if (!closedSheet && at && at !== document.body && !(root.value?.contains(at) && !at.closest?.('.tb-toast'))) return
   }
   const said = result.status === 'invalid' ? result.message : FAILURE[result.status]
   if (!said) return
