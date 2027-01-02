@@ -113,8 +113,8 @@ async function decide(report, action) {
   <template #panel-community>
   <div class="page-tools">
     <div class="filter" role="group" :aria-label="tr('처리 상태 거르기')">
-      <button type="button" :class="{ selected: filter === 'pending' }" :aria-pressed="filter === 'pending'" @click="filter = 'pending'">{{ tr('처리 대기') }}</button>
-      <button type="button" :class="{ selected: filter === 'done' }" :aria-pressed="filter === 'done'" @click="filter = 'done'">{{ tr('처리함') }}</button>
+      <button type="button" :class="{ selected: filter === 'pending' }" :aria-pressed="filter === 'pending'" :disabled="Boolean(busy)" @click="filter = 'pending'">{{ tr('처리 대기') }}</button>
+      <button type="button" :class="{ selected: filter === 'done' }" :aria-pressed="filter === 'done'" :disabled="Boolean(busy)" @click="filter = 'done'">{{ tr('처리함') }}</button>
     </div>
     <button type="button" class="button-secondary" @click="refresh">{{ tr('새로 불러오기') }}</button>
   </div>

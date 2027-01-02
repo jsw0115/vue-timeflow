@@ -370,13 +370,14 @@ test('선배 신고는 20건씩 보이고 대기 수는 전체이며, 마지막 
 
 test('커뮤니티 신고는 대기와 처리함을 따로 20건씩 읽고, 처리하면 다음 신고로 포커스를 옮긴다', async () => {
   const before = globalThis.fetch, report = (n) => ({ id: 'c' + n, ownerId: 'u2', postId: 'p' + n, reason: '광고', version: 1, createdAt: '2026-12-20T00:00:00Z', postBody: `글 ${n}번` })
-  let waiting = Array.from({ length: 21 }, (_, n) => report(n + 1)), done = [{ ...report(99), decision: 'IGNORE' }], users = 0
+  let waiting = Array.from({ length: 21 }, (_, n) => report(n + 1)), done = [{ ...report(99), decision: 'IGNORE' }], users = 0, hold, release
   const seen = []
   globalThis.fetch = async (url, options) => {
     const at = new URL(String(url), 'http://test')
     if (at.pathname === '/api/admin/users') { users += 1; return reply(200, { items: [{ id: 'u2', nickname: '신고한이' }], total: 1 }) }
     if (!at.pathname.startsWith('/api/admin/moderation')) return before(url, options)
     if (options?.method === 'PUT') {
+      await hold
       const closed = waiting.find((each) => at.pathname.endsWith('/' + each.id))
       waiting = waiting.filter((each) => each !== closed)
       done = [{ ...closed, decision: 'IGNORE' }, ...done]
@@ -401,7 +402,11 @@ test('커뮤니티 신고는 대기와 처리함을 따로 20건씩 읽고, 처�
     await press('문제없음')
     assert.deepEqual(seen, ['?state=pending&page=0', '?state=pending&page=1', '?state=pending&page=1', '?state=pending&page=0'])
     focused('#mod-row-u2-c1', '앞쪽의 첫 신고')
+    hold = new Promise((resolve) => { release = resolve })
     await press('문제없음')
+    assert.equal(screen.find('button').find((each) => text(each) === '처리함').disabled, true, '처리하는 동안 목록을 바꾸지 않는다')
+    release()
+    await flush()
     focused('#mod-row-u2-c2', '다음 신고')
     assert.match(screen.text(), /처리 대기 19건/)
     await press('처리함')
