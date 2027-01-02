@@ -5,6 +5,7 @@ import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
+import kr.timebar.diary.operations.SanctionGate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,12 +31,14 @@ public class MentorProfileService {
     private final MentorStore mentors;
     private final MentorView authors;
     private final JdbcTemplate jdbc;
+    private final SanctionGate gate;
 
-    public MentorProfileService(UserRepository users, MentorStore mentors, MentorView authors, JdbcTemplate jdbc) {
+    public MentorProfileService(UserRepository users, MentorStore mentors, MentorView authors, JdbcTemplate jdbc, SanctionGate gate) {
         this.users = users;
         this.mentors = mentors;
         this.authors = authors;
         this.jdbc = jdbc;
+        this.gate = gate;
     }
 
     /** 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. */
@@ -67,6 +71,7 @@ public class MentorProfileService {
             text(body, "intro", "소개", 1000, true), topics(body.get("topics")),
             flag(body, "showCompany"), flag(body, "showEmployment"), status, MentorStore.utc(Instant.now())
         };
+        if (status.equals("PUBLIC") || !sameContent(userId, values)) gate.requireWritable(userId);
         if (status.equals("PUBLIC") && !mentors.active(account, Instant.now()))
             throw new ApiException(ErrorCode.FORBIDDEN, "선배 인증이 유효할 때만 프로필을 공개할 수 있어요.");
         if (status.equals("PUBLIC")) requireContent((String) values[4], (String) values[5]);
@@ -120,6 +125,13 @@ public class MentorProfileService {
 
     private void requireApprovalHistory(String userId) {
         if (!mentors.everApproved(userId)) throw new ApiException(ErrorCode.FORBIDDEN, "선배 인증을 받은 뒤에 프로필을 쓸 수 있어요.");
+    }
+
+    /** 상태만 바꾸는 저장인지 본다. 저장한 적이 없으면 거짓이다. 이용이 제한된 사람은 이런 저장으로 프로필을 내리기만 한다. */
+    private boolean sameContent(String userId, Object[] values) {
+        return jdbc.query("SELECT employment, job_sub, industry, company_size, intro, topics, show_company, show_employment FROM mentor_profile WHERE user_id = ?",
+            (rs, row) -> Arrays.asList(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getBoolean(7), rs.getBoolean(8)), userId)
+            .contains(Arrays.asList(values).subList(0, 8));
     }
 
     private Map<String, Object> view(String userId) {

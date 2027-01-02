@@ -103,6 +103,7 @@ public class ChatService {
         // 개인 대화는 어느 쪽이든 차단하면 새 메시지를 받지 않는다. 같은 요청 ID의 재시도는 위에서 처음 결과를 돌려준다
         if("DM".equals(locked.get("kind"))) for(String member:Objects.toString(locked.get("direct_key"),"").split(":"))
             if(!member.isEmpty()&&!member.equals(user)&&identity.blocked(user,member)) throw new ApiException(ErrorCode.FORBIDDEN,"이 대화에는 더 이상 메시지를 보낼 수 없습니다.");
+        if(locked.get("community_id")!=null) identity.requireCommunityWritable(user);
         for(String member:mentions) { identity.requireActive(member);repo.requireMember(room,member); }
         BlockedWords.check(body);
         var tags=ChatTags.extract(body);

@@ -86,4 +86,25 @@ class ChatCommunityRoomTest {
         assertEquals(ErrorCode.CONFLICT, error(() -> service.leave("a", "r1")));
         assertEquals(ErrorCode.CONFLICT, error(() -> service.transfer("a", "r1", "b")));
     }
+
+    /** 커뮤니티 이용이 제한된 회원은 커뮤니티 방에 새 메시지를 보내지 못한다. 이미 보낸 요청의 재전송과 다른 그룹·개인 대화는 그대로다. */
+    @Test void aRestrictedMemberCannotSendToACommunityRoom() {
+        var jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        when(repo.jdbc()).thenReturn(jdbc);
+        doThrow(new ApiException(ErrorCode.COMMUNITY_RESTRICTED)).when(identity).requireCommunityWritable("a");
+        when(repo.lockRoom("r1", "a")).thenReturn(Map.of("kind", "GROUP", "owner_id", "a", "community_id", "c1", "last_sequence", 3L));
+        String sent = UUID.randomUUID().toString(), fresh = UUID.randomUUID().toString();
+        var message = new kr.timebar.diary.chat.domain.ChatModels.Message("m1", "r1", "3", "a", "이름", sent, "안녕", java.time.Instant.EPOCH, List.of(), List.of());
+        when(repo.retry("r1", "a", sent)).thenReturn(Optional.of(message));
+        when(repo.retry("r1", "a", fresh)).thenReturn(Optional.empty());
+        assertEquals(message, service.send("a", "r1", sent, "안녕", List.of()));
+        assertEquals(ErrorCode.COMMUNITY_RESTRICTED, error(() -> service.send("a", "r1", fresh, "안녕", List.of())));
+        verifyNoInteractions(jdbc);
+        for (var room : List.<Map<String, Object>>of(Map.of("kind", "GROUP", "owner_id", "a", "last_sequence", 3L), Map.of("kind", "DM", "direct_key", "a:b", "last_sequence", 3L))) {
+            String id = UUID.randomUUID().toString();
+            when(repo.lockRoom("r2", "a")).thenReturn(room);
+            when(repo.retry("r2", "a", id)).thenReturn(Optional.empty(), Optional.of(message));
+            assertEquals(message, service.send("a", "r2", id, "안녕", List.of()));
+        }
+    }
 }

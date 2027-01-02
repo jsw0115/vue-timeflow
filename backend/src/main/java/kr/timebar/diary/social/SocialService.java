@@ -4,6 +4,7 @@ package kr.timebar.diary.social;
 import kr.timebar.diary.feature.*;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.*;
+import kr.timebar.diary.operations.SanctionGate;
 import kr.timebar.diary.records.DayPolicy;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,7 +21,8 @@ public class SocialService {
     private final UserRepository users;
     private final ApplicationEventPublisher events;
     private final DayPolicy days;
-    public SocialService(FeatureStore store, JdbcTemplate jdbc, UserRepository users, ApplicationEventPublisher events, DayPolicy days) { this.store = store; this.jdbc = jdbc; this.users = users; this.events = events; this.days = days; }
+    private final SanctionGate gate;
+    public SocialService(FeatureStore store, JdbcTemplate jdbc, UserRepository users, ApplicationEventPublisher events, DayPolicy days, SanctionGate gate) { this.store = store; this.jdbc = jdbc; this.users = users; this.events = events; this.days = days; this.gate = gate; }
 
     public List<Map<String,Object>> friends(String user) {
         // 화면이 이름을 보일 수 있게 상대방 ID와 이름을 더한다(PR-10 2단계)
@@ -71,6 +73,7 @@ public class SocialService {
         return new FeaturePage(found.items().stream().map(space -> describe(user, FeatureType.COMMUNITY, space)).toList(), page, size, found.total());
     }
     public Map<String,Object> createSpace(String user, FeatureType type, Map<String,Object> body) {
+        if (type == FeatureType.COMMUNITY) gate.requireWritable(user);
         var data = FeatureInput.validate(type, body); BlockedWords.check(data.get("title"), data.get("desc"), data.get("description"));
         var row = store.create(FeatureStore.SYSTEM, type, data);
         String id = row.get("id").toString(); setMember(type, id, user, "owner", "ACTIVE", "");
@@ -84,12 +87,20 @@ public class SocialService {
         return describe(user, type, row);
     }
     public Map<String,Object> updateSpace(String user, FeatureType type, String id, Map<String,Object> body) {
-        store.lock(FeatureStore.SYSTEM, type, id); require(user, type, id, true);
+        var stored = store.lock(FeatureStore.SYSTEM, type, id); require(user, type, id, true);
         var data = FeatureInput.validate(type, body); BlockedWords.check(data.get("title"), data.get("desc"), data.get("description"));
+        if (type == FeatureType.COMMUNITY && !onlyMadePrivate(stored, data)) gate.requireWritable(user);
         if (type == FeatureType.COMMUNITY && ((Number)data.get("capacity")).longValue() < activeCount(type, id)) throw new ApiException(ErrorCode.CONFLICT, "정원은 현재 회원 수 이상이어야 합니다.");
         var saved = store.replace(FeatureStore.SYSTEM, type, id, FeatureInput.version(body), data);
         changed(type, id);
         return describe(user, type, saved);
+    }
+    /** 공개를 비공개로만 바꾸고 다른 값은 그대로인 고치기. 이용이 제한된 방장에게도 허용한다. 빈 칸은 없는 것과 같다. */
+    private static boolean onlyMadePrivate(Map<String,Object> stored, Map<String,Object> data) {
+        var before = FeatureStore.payload(stored); var after = new LinkedHashMap<>(data);
+        boolean narrowed = "public".equals(before.remove("visibility")) && "private".equals(after.remove("visibility"));
+        for (var values : List.of(before, after)) values.values().removeIf(value -> value == null || "".equals(value));
+        return narrowed && before.equals(after);
     }
     public void deleteSpace(String user, FeatureType type, String id, long version) {
         store.lock(FeatureStore.SYSTEM, type, id); require(user, type, id, true);
@@ -122,6 +133,7 @@ public class SocialService {
     public void addMember(String user, FeatureType type, String id, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("userId", "role"));
         store.lock(FeatureStore.SYSTEM, type, id); require(user, type, id, true);
+        if (type == FeatureType.COMMUNITY) gate.requireWritable(user);
         String target = FeatureInput.requiredText(body, "userId"); available(user, target);
         String role = FeatureInput.text(body, "role"); if (role.isEmpty()) role = "viewer";
         if (!Set.of("viewer", "editor").contains(role)) FeatureInput.fail("초대 역할은 viewer/editor입니다.");
@@ -153,6 +165,8 @@ public class SocialService {
         String message = FeatureInput.text(body, "message"); if (message.length() > 2000) FeatureInput.fail("가입 메시지는 최대 2000자입니다.");
         BlockedWords.check(message);
         String status = type == FeatureType.COMMUNITY && !invited && "approval".equals(space.get("joinPolicy")) ? "PENDING" : "ACTIVE";
+        // 메시지와 신청은 방장이 읽는다. 바로 들어가는 가입만 이용이 제한된 사람에게도 열어 둔다
+        if (type == FeatureType.COMMUNITY && (!message.isEmpty() || status.equals("PENDING"))) gate.requireWritable(user);
         setMember(type, id, user, invited ? previous.get().get("role").toString() : "viewer", status, message);
         changed(type, id);
         return describe(user, type, space);
@@ -164,6 +178,7 @@ public class SocialService {
         var previous = member(FeatureType.COMMUNITY, id, target).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (!"PENDING".equals(previous.get("status"))) throw new ApiException(ErrorCode.CONFLICT);
         String reason = FeatureInput.text(body, "reason"); if (reason.length() > 2000) FeatureInput.fail("사유는 최대 2000자입니다.");
+        if (gate.restricted(user)) reason = ""; // 이용이 제한된 방장도 처리는 하되 글은 남기지 않는다
         if (Boolean.TRUE.equals(body.get("approved"))) {
             if (activeCount(FeatureType.COMMUNITY, id) >= ((Number)space.get("capacity")).intValue()) throw new ApiException(ErrorCode.CONFLICT);
             setMember(FeatureType.COMMUNITY, id, target, "viewer", "ACTIVE", reason);
@@ -209,6 +224,7 @@ public class SocialService {
     }
     public Map<String,Object> createPost(String user, String id, FeatureType type, Map<String,Object> body) {
         store.lock(FeatureStore.SYSTEM, FeatureType.COMMUNITY, id); require(user, FeatureType.COMMUNITY, id, false);
+        if (type == FeatureType.POST) gate.requireWritable(user);
         var data = FeatureInput.validate(type, body); BlockedWords.check(data.get("body"));
         data.put("authorId", user); data.put("name", account(user).getNickname());
         return store.create(id, type, data);
@@ -216,6 +232,7 @@ public class SocialService {
     public Map<String,Object> updatePost(String user, String id, String post, Map<String,Object> body) {
         require(user, FeatureType.COMMUNITY, id, false); var old = store.get(id, FeatureType.POST, post);
         if (!user.equals(old.get("authorId"))) throw new ApiException(ErrorCode.FORBIDDEN);
+        gate.requireWritable(user);
         var data = FeatureInput.validate(FeatureType.POST, body); BlockedWords.check(data.get("body")); data.put("authorId", user); data.put("name", account(user).getNickname());
         if (old.get("hiddenAt") != null) data.put("hiddenAt", old.get("hiddenAt")); // 고쳐도 가린 상태는 그대로다
         return store.replace(id, FeatureType.POST, post, FeatureInput.version(body), data);
@@ -288,6 +305,7 @@ public class SocialService {
     }
     public Map<String,Object> comment(String user, String id, String post, Map<String,Object> body) {
         store.lock(id, FeatureType.POST, post); require(user, FeatureType.COMMUNITY, id, false);
+        gate.requireWritable(user);
         var data = FeatureInput.validate(FeatureType.COMMENT, body); BlockedWords.check(data.get("body")); data.put("postId", post); data.put("authorId", user); data.put("name", account(user).getNickname());
         return store.create(id, FeatureType.COMMENT, data);
     }

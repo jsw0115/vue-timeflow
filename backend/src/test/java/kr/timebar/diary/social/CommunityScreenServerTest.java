@@ -91,7 +91,7 @@ class CommunityScreenServerTest {
         var order = store.all(c, FeatureType.POST).stream().map(row -> row.get("id").toString()).toList();
         var sql = mock(JdbcTemplate.class, delegatesTo(jdbc));
         var records = mock(FeatureStore.class, delegatesTo(store));
-        var service = new SocialService(records, sql, users, events, days);
+        var service = new SocialService(records, sql, users, events, days, mock(kr.timebar.diary.operations.SanctionGate.class));
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(applicant, "a@example.test", "USER"), null, List.of()));
         var mvc = MockMvcBuilders.standaloneSetup(new CommunityController(service, challenges)).setControllerAdvice(new ApiExceptionHandler()).build();
 

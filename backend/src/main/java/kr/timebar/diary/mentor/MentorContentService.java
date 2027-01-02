@@ -9,6 +9,7 @@ import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
+import kr.timebar.diary.operations.SanctionGate;
 import kr.timebar.diary.social.SocialService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -116,13 +117,15 @@ public class MentorContentService {
     private final MentorView authors;
     private final FeatureStore store;
     private final JdbcTemplate jdbc;
+    private final SanctionGate gate;
 
-    public MentorContentService(UserRepository users, MentorStore mentors, MentorView authors, FeatureStore store, JdbcTemplate jdbc) {
+    public MentorContentService(UserRepository users, MentorStore mentors, MentorView authors, FeatureStore store, JdbcTemplate jdbc, SanctionGate gate) {
         this.users = users;
         this.mentors = mentors;
         this.authors = authors;
         this.store = store;
         this.jdbc = jdbc;
+        this.gate = gate;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -221,6 +224,7 @@ public class MentorContentService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> create(String userId, Map<String, Object> body) {
         var account = lockActive(userId);
+        gate.requireWritable(userId);
         FeatureInput.keys(body, CREATE_FIELDS);
         FeatureInput.choice(body, "kind", "TIP", "QUESTION");
         boolean tip = "TIP".equals(body.get("kind"));
@@ -247,6 +251,7 @@ public class MentorContentService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> update(String userId, String id, Map<String, Object> body) {
         var account = lockActive(userId);
+        gate.requireWritable(userId);
         // 탈퇴 신청 중인 작성자의 팁은 본인에게도 안 보인다. 404가 아니라 자격 거절(403)이 되게 먼저 본다
         if (account.getWithdrawalRequestedUtc() != null
                 && jdbc.queryForObject("SELECT COUNT(*) FROM mentor_post WHERE id = ? AND kind = 'TIP'", Integer.class, id) > 0) requireMentor(account);
@@ -268,6 +273,7 @@ public class MentorContentService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> reply(String userId, String postId, Map<String, Object> body) {
         var account = lockActive(userId);
+        gate.requireWritable(userId);
         var post = lockPost(userId, postId);
         FeatureInput.keys(body, REPLY_FIELDS);
         FeatureInput.choice(body, "kind", "ANSWER", "COMMENT");
@@ -293,6 +299,7 @@ public class MentorContentService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> updateReply(String userId, String id, Map<String, Object> body) {
         var account = lockActive(userId);
+        gate.requireWritable(userId);
         var post = lockPost(userId, postOf(id));
         // 글 행을 잠근 뒤에는 답글을 바꾸는 쪽이 없다
         var reply = findReply(userId, id);

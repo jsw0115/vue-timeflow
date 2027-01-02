@@ -113,6 +113,7 @@ class ChatConnectionTest {
         @Bean UserRepository users() { return mock(UserRepository.class); }
         @Bean RefreshTokenRepository refreshTokens() { return mock(RefreshTokenRepository.class); }
         @Bean SocialService social() { return mock(SocialService.class); }
+        @Bean kr.timebar.diary.operations.SanctionGate gate() { return mock(kr.timebar.diary.operations.SanctionGate.class); }
         @Bean ChatRepository chatRepository() { return mock(ChatRepository.class); }
         @Bean ChatCommunities communities() { return mock(ChatCommunities.class); }
         @Bean ChatEphemeral ephemeral() { return mock(ChatEphemeral.class); }
