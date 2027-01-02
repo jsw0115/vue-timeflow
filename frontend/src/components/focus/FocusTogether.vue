@@ -48,6 +48,8 @@ const time = (seconds) => (seconds < 60 ? tr('1분 미만') : formatMinutes(Math
 // 화면을 연 뒤에 끝낸 기록만 본다
 const finished = ref(null)
 watch(() => props.saved, (row) => { finished.value = row })
+// 진행 중 기록이 보이면 그 전에 끝낸 기록은 다시 보낼 일이 없다
+watch(() => props.active, (row) => { if (row) finished.value = null })
 const latest = () => props.active ?? finished.value
 const keyOf = (row) => (row ? `${row.id}:${row.state}:${row.version}` : '')
 watch(() => keyOf(latest()), () => sync())
@@ -80,7 +82,10 @@ async function open() {
     if (mine !== account) return
     await loadRooms()
     // 참여 방이 첫 쪽에 없어도 이름으로 고를 수 있어야 한다
-    if (mine === account && roomId && !chat.rooms.some(room => room.id === roomId)) extra.value = await chatApi.room(roomId)
+    if (mine === account && roomId && !chat.rooms.some(room => room.id === roomId)) {
+      const found = await chatApi.room(roomId)
+      if (mine === account) extra.value = found
+    }
     if (mine !== account) return
     phase.value = 'ready'
     joined.value = roomId || ''
@@ -145,9 +150,10 @@ async function read() {
 
 /** 갱신이 거절되면 참여 방만 다시 읽는다. 절대 join:true로 다시 보내지 않는다(설계 5.2). */
 async function recheck() {
-  const mine = account, at = view
+  const mine = account
   const { roomId } = await client.current()
-  if (mine !== account || at !== view || busy.value || (roomId || '') === joined.value) return
+  // 참여·나가기는 보내는 중인 갱신을 기다리므로 busy로 충분하다. 방만 바꾼 것은 참여 상태를 버리지 않는다
+  if (mine !== account || busy.value || (roomId || '') === joined.value) return
   const here = joinedHere.value
   joined.value = roomId || ''
   if (here) { notice.value = tr('참여가 끝났어요'); void read() }
@@ -227,9 +233,12 @@ async function block() {
   }
   if (mine !== account) return
   notice.value = tr('{name}님을 차단했어요.', { name: person.nickname })
-  await read()
+  // 이어진 읽기가 실패해도 목록과 인원 수에서 바로 뺀다
+  const rest = list.value?.participants.filter(each => each.userId !== person.userId)
+  if (rest && rest.length < list.value.participants.length) list.value = { ...list.value, total: list.value.total - 1, participants: rest }
   await nextTick()
   if (!list.value?.participants.some(each => each.userId === person.userId)) title.value?.focus()
+  await read()
 }
 // 관리 창이 닫혀 초점이 연 단추로 돌아간 뒤에 신고 창을 연다
 async function openReport() {
@@ -303,13 +312,13 @@ onBeforeUnmount(() => {
           <li v-for="person in list.participants" :key="person.userId">
             <span class="name">{{ person.userId === session.userId ? tr('나') : person.nickname }}</span>
             <span class="state"><TbBadge variant="status" :label="person.state === 'FOCUSING' ? tr('집중') : tr('쉼')" /><span>{{ time(person.elapsedSeconds) }}</span></span>
-            <TbButton v-if="person.userId !== session.userId" class="manage-person" variant="ghost" :aria-label="tr('{name}님 차단·신고', { name: person.nickname })" @click="managing = person">{{ tr('관리') }}</TbButton>
+            <TbButton v-if="person.userId !== session.userId" class="manage-person" variant="ghost" :aria-label="tr('관리, {name}님 차단·신고', { name: person.nickname })" @click="managing = person">{{ tr('관리') }}</TbButton>
           </li>
         </ul>
         <p v-if="hiddenHere">{{ tr('타이머를 시작하면 다시 보여요') }}</p>
         <p v-if="!joinedHere" class="form-note">{{ tr('이 방 구성원에게 닉네임, 집중·쉼, 기록한 시간이 보여요. 참여하지 않은 구성원도 볼 수 있어요. 타이머 제목은 보이지 않아요.') }}</p>
-        <p class="form-note">{{ tr('앱을 닫거나 로그아웃해도, 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 보여요(참여한 지 12시간까지). 그 사이 집중 화면에서 다음 타이머를 시작하면 다시 보여요. 바로 사라지려면 \'참여 끝내기\'를 누르세요. 타이머는 계속 돌아요.') }}</p>
-        <TbButton block :variant="joinedHere ? 'secondary' : 'primary'" :loading="busy" :disabled="!joinedHere && !!inputError" @click="toggle">{{ joinedHere ? tr('참여 끝내기') : joined ? tr('이 방으로 옮기기') : active ? tr('참여하기') : tr('타이머 시작하고 참여') }}</TbButton>
+        <p class="form-note">{{ tr('앱을 닫거나 로그아웃해도, 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 보여요(참여한 지 12시간까지). 그 뒤에는 숨겨지지만 참여는 남아 있어요. 참여한 지 12시간 안에 집중 화면에서 타이머를 시작하거나, 다른 화면에서 시작한 타이머가 있는 채로 집중 화면을 열거나 돌아오면 다시 보여요. 바로 사라지려면 \'참여 끝내기\'를 누르세요. 타이머는 계속 돌아요.') }}</p>
+        <TbButton block :variant="joinedHere ? 'secondary' : 'primary'" :loading="busy" :disabled="!joinedHere && !!inputError" @click="toggle">{{ joinedHere ? tr('참여 끝내기') : !active ? tr('타이머 시작하고 참여') : joined ? tr('이 방으로 옮기기') : tr('참여하기') }}</TbButton>
       </template>
       <p v-if="problem" class="form-error" role="alert">{{ tr(problem) }}</p>
     </template>

@@ -44,9 +44,9 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 더함
 
-> 같이 하기에 참여할 때: 참여한 채팅방과 화면에 보일 타이머 기록 번호. 참여를 끝내거나 참여한 지 12시간이 지나면 지웁니다.
+> 같이 하기에 참여할 때: 참여한 채팅방, 화면에 보일 타이머 기록 번호, 그 방에 들어온 시각. 참여를 끝내거나 참여한 지 12시간이 지나면 지웁니다. 방별 참여자 목록의 계정 번호는 아무도 그 방의 목록을 읽지 않으면 최대 24시간 가까이 남을 수 있습니다.
 
-> When you join Focus together: the chat room you joined and the ID of the timer record to show. Deleted when you leave, or 12 hours after joining.
+> When you join Focus together: the chat room you joined, the ID of the timer record to show, and the time you became a member of that chat room. Deleted when you leave, or 12 hours after joining. Your account number in a room's participant list can remain for up to nearly 24 hours if no one reads that room's list.
 
 ### 2. 개인정보의 수집 및 이용 목적
 
@@ -100,9 +100,9 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 더함
 
-> 채팅방에서 '같이 하기'에 참여하면 그 방 구성원에게 닉네임, 집중·쉼 상태, 기록한 시간이 보입니다. 타이머 제목과 기록 내용, 화면과 영상은 보이지 않고, 서로 차단한 사람에게는 보이지 않습니다. 앱을 닫아도 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 계속 보이고, 그 사이 다음 타이머를 시작하면 다시 보입니다. 참여한 지 12시간이 지나거나 '참여 끝내기'를 누르면 사라집니다.
+> 채팅방에서 '같이 하기'에 참여하면 그 방 구성원에게 닉네임, 집중·쉼 상태, 기록한 시간이 보입니다. 타이머 제목과 기록 내용, 화면과 영상은 보이지 않습니다. 어느 한쪽이라도 차단하면 서로 보이지 않습니다. 앱을 닫아도 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 계속 보입니다. 그 뒤에는 숨겨지지만 참여는 남아 있습니다. 참여한 지 12시간 안에 집중 화면에서 타이머를 시작하거나, 다른 화면에서 시작한 타이머가 있는 채로 집중 화면을 열거나 돌아오면 다시 보입니다. 참여한 지 12시간이 지나거나 '참여 끝내기'를 누르면 사라집니다.
 
-> When you join Focus together in a chat room, its members can see your nickname, whether you are focusing or resting, and recorded time. Your timer title, record contents, screen and video are not shown, and people who have blocked each other do not see each other. Even if you close the app, you stay visible while your timer runs or is paused and for 15 minutes after it ends, and starting another timer in that time shows you again. You disappear 12 hours after joining or when you choose Leave.
+> When you join Focus together in a chat room, its members can see your nickname, whether you are focusing or resting, and recorded time. Your timer title, record contents, screen and video are not shown. People are hidden from each other if either of them has blocked the other. Even if you close the app, you stay visible while your timer runs or is paused and for 15 minutes after it ends. After that you are hidden but still joined. Within 12 hours of joining, you appear again if you start a timer on the Focus screen, or open or return to the Focus screen while a timer started elsewhere is active. You disappear 12 hours after joining or when you choose Leave.
 
 ### 6. 이용자의 기기에 저장하는 정보
 

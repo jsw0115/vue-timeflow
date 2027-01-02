@@ -43,7 +43,7 @@ const record = (over) => ({ id: 'recording-000000001', state: 'RUNNING', version
 const rooms = [{ id: 'r1', name: '스터디', unreadCount: 0, members: [] }, { id: 'r2', name: '동아리', unreadCount: 0, members: [] }]
 
 /** 가짜 서버·시계·문서를 두고 카드를 그린다. options로 서버 상태와 카드 입력을 정한다. */
-async function card(t, { hold = [], joined = null, people = { r1: [person('민준')], r2: [] }, roomList = rooms, props = {}, fail = {} } = {}) {
+async function card(t, { hold = [], joined = null, people = { r1: [person('민준')], r2: [] }, roomList = rooms, offPage = [], props = {}, fail = {} } = {}) {
   const server = { joined, people: structuredClone(people), total: {}, calls: [], fail: { ...fail }, gates: {}, release: {} }
   for (const key of hold) server.gates[key] = [(resolve) => { server.release[key] = resolve }]
   const timers = [], intervals = [], heard = {}
@@ -86,7 +86,7 @@ async function card(t, { hold = [], joined = null, people = { r1: [person('민�
     const blocked = path.match(/^\/api\/share\/blocks\/(.+)$/)
     if (blocked) { for (const key of Object.keys(server.people)) server.people[key] = server.people[key].filter((p) => p.userId !== decodeURIComponent(blocked[1])); return null }
     if (path === '/api/chat/rooms') return { items: roomList, hasNext: false, nextCursor: null }
-    if (path.startsWith('/api/chat/rooms/')) return roomList.find((r) => path.endsWith(r.id))
+    if (path.startsWith('/api/chat/rooms/')) return [...roomList, ...offPage].find((r) => path.endsWith(r.id))
     return { items: [] }
   }
   globalThis.fetch = async (url, init = {}) => {
@@ -203,10 +203,16 @@ test('인원 수는 서버의 total이고, 나는 나로, 상태는 글자로, �
   assert.match(mine, /^나.*집중.*1분 미만$/)
   assert.match(focusing, /민준.*집중.*18분.*관리/)
   assert.match(resting, /서연.*쉼.*1시간/)
-  assert.ok(c.button('민준님 차단·신고'))
+  assert.ok(c.button('관리, 민준님 차단·신고'))
   assert.equal(c.buttons().filter((b) => b['aria-label']?.endsWith('차단·신고')).length, 2, '내 줄에는 관리가 없다')
   assert.doesNotMatch(c.text(), /비밀 제목/)
   assert.ok(c.button('참여하기'))
+})
+
+test('관리 단추의 접근 이름은 보이는 글자로 시작한다(영어도 같다)', () => {
+  const key = '관리, {name}님 차단·신고'
+  assert.ok(key.startsWith('관리'))
+  assert.equal(EN[key], `${EN['관리']}, block or report {name}`)
 })
 
 test('참여자가 없으면 그 사실을 말한다', async (t) => {
@@ -256,6 +262,13 @@ test('다른 방에서는 이 방으로 옮기기가 된다', async (t) => {
   assert.ok(c.button('참여 끝내기'))
 })
 
+test('타이머가 없으면 다른 방에서도 타이머 시작하고 참여라고 알린다', async (t) => {
+  const c = await card(t, { joined: 'r1' })
+  await c.choose('r2')
+  assert.ok(c.button('타이머 시작하고 참여'))
+  assert.equal(c.button('이 방으로 옮기기'), undefined)
+})
+
 test('참여 끝내기는 DELETE를 보내고 알림 없이 참여 전 모양이 된다', async (t) => {
   const c = await card(t, { joined: 'r1' })
   await c.press('참여 끝내기')
@@ -297,6 +310,16 @@ test('타이머가 늦게 읽혀도 붙이고, 일시정지·종료·되돌리�
   assert.equal(c.puts().length, 4, '취소는 보낼 것이 없다')
 })
 
+test('새 타이머를 본 뒤에는 그 전에 끝낸 기록을 다시 보내지 않는다', async (t) => {
+  const c = await card(t, { joined: 'r1' })
+  await c.set('active', record())
+  await c.set('active', null)
+  await c.set('saved', record({ state: 'COMPLETED', version: 2 }))
+  await c.set('active', record({ id: 'recording-000000002' }))
+  await c.set('active', null)
+  assert.deepEqual(c.puts().map((data) => data.recordingId), [record().id, record().id, 'recording-000000002'])
+})
+
 test('열기 전에 끝낸 기록(saved)은 보내지 않는다', async (t) => {
   const c = await card(t, { joined: 'r1', props: { saved: record({ state: 'COMPLETED' }) } })
   await c.tick()
@@ -328,6 +351,18 @@ test('409면 참여 방만 다시 읽고 같은 값을 다시 보내지 않으�
   await c.tick()
   assert.equal(c.puts().length, 1)
   assert.equal(c.sent('PUT /api/focus/rooms/r2').length, 0)
+})
+
+test('참여 방을 다시 확인하는 사이 방을 바꿔도 참여 상태는 맞춘다', async (t) => {
+  const c = await card(t, { joined: 'r1' })
+  c.server.fail[PUT1] = { status: 409, message: '참여 중이 아니에요.' }
+  c.server.joined = null
+  const release = c.gate('GET /api/focus/room')
+  await c.set('active', record())
+  await c.choose('r2')
+  await release()
+  assert.ok(c.button('참여하기'))
+  assert.doesNotMatch(c.text(), /참여가 끝났어요/, '알림은 보던 방의 참여가 끝났을 때만')
 })
 
 test('갱신이 통신 실패면 30초 뒤 다시 보낸다', async (t) => {
@@ -390,6 +425,17 @@ test('계정이 바뀌면 비우고, 이전 계정의 늦은 응답은 버린다
   assert.equal(c.events(), opened, '이전 계정의 응답으로 연결을 열지 않는다')
 })
 
+test('방 이름을 읽는 사이 계정이 바뀌면 선택 목록에는 지금 계정의 방만 보인다', async (t) => {
+  const c = await card(t, { hold: ['GET /api/chat/rooms/r3'], joined: 'r3', offPage: [{ id: 'r3', name: '앞 계정 방', unreadCount: 0, members: [] }] })
+  c.server.joined = null
+  session.userId = 'other'
+  await flush()
+  c.server.release['GET /api/chat/rooms/r3']()
+  await flush()
+  assert.match(c.text(), /방을 골라 주세요/)
+  assert.doesNotMatch(c.text(), /앞 계정 방/)
+})
+
 test('404면 구성원이 아니라고 알리고 방 고르기로 돌아간다', async (t) => {
   const c = await card(t)
   await c.choose('r1')
@@ -436,7 +482,7 @@ test('보는 방의 신호만, 5초에 한 번까지 읽고, 그 사이 신호�
 test('차단하면 다시 읽어 줄과 인원 수가 함께 줄고, 신고는 사유를 보낸다', async (t) => {
   const c = await card(t, { people: { r1: [person('민준'), person('서연')] } })
   await c.choose('r1')
-  await c.press('민준님 차단·신고')
+  await c.press('관리, 민준님 차단·신고')
   assert.equal(c.dialog().title, '민준님 차단·신고')
   await c.press('차단하기')
   assert.match(confirmState.opts.description, /차단하면 여기에서 서로 보이지 않아요/)
@@ -445,13 +491,27 @@ test('차단하면 다시 읽어 줄과 인원 수가 함께 줄고, 신고는 �
   assert.equal(c.sent('PUT /api/share/blocks/%EB%AF%BC%EC%A4%80').length, 1)
   assert.match(c.text(), /1명 참여 중/)
   assert.equal(c.rows().length, 1)
-  await c.press('서연님 차단·신고')
+  await c.press('관리, 서연님 차단·신고')
   await c.press('신고하기')
   assert.equal(c.dialog().title, '서연님 신고')
   await c.press('보내기')
   assert.deepEqual(c.sent('POST /api/users/%EC%84%9C%EC%97%B0/report').map((call) => call.data), [{ reason: '스팸' }])
   assert.equal(c.dialog(), undefined)
   assert.match(c.text(), /신고했어요/)
+})
+
+test('차단한 사람은 이어진 읽기에 실패해도 목록과 인원 수에서 바로 빠진다', async (t) => {
+  const c = await card(t, { people: { r1: [person('민준'), person('서연')] } })
+  await c.choose('r1')
+  await c.press('관리, 민준님 차단·신고')
+  await c.press('차단하기')
+  c.server.fail[GET1] = [{ status: 429, message: '잠시 뒤' }]
+  confirmState.resolve(true)
+  await flush()
+  assert.equal(c.rows().length, 1)
+  assert.match(c.text(), /1명 참여 중/)
+  assert.match(c.text(), /목록을 새로 읽지 못했어요/)
+  assert.ok(c.on(c.title()))
 })
 
 test('카드가 사라져도 참여는 끝내지 않고 더 읽지 않는다', async (t) => {
@@ -467,7 +527,7 @@ test('카드가 사라져도 참여는 끝내지 않고 더 읽지 않는다', a
 test('주기 읽기는 초점을 옮기지 않고, 초점 있던 줄이 사라지면 카드 제목으로 옮긴다', async (t) => {
   const c = await card(t, { people: { r1: [person('민준'), person('서연')] } })
   await c.choose('r1')
-  const manage = c.button('민준님 차단·신고')
+  const manage = c.button('관리, 민준님 차단·신고')
   manage.focus()
   await c.tick()
   assert.ok(c.on(manage))
@@ -479,7 +539,7 @@ test('주기 읽기는 초점을 옮기지 않고, 초점 있던 줄이 사라�
 test('404·503으로 초점 있던 것이 사라지면 카드 제목으로 옮기고, 카드 밖에 있던 초점은 두고 본다', async (t) => {
   const c = await card(t)
   await c.choose('r1')
-  c.button('민준님 차단·신고').focus()
+  c.button('관리, 민준님 차단·신고').focus()
   c.server.fail[GET1] = [{ status: 404, message: '없어요' }]
   await c.tick()
   assert.ok(c.on(c.title()))
@@ -522,7 +582,7 @@ test('참여하고 끝내도 초점은 같은 단추에 있다', async (t) => {
 test('차단이 성공해 줄이 사라지면 카드 제목에 초점을 둔다', async (t) => {
   const c = await card(t)
   await c.choose('r1')
-  await c.press('민준님 차단·신고')
+  await c.press('관리, 민준님 차단·신고')
   await c.press('차단하기')
   confirmState.resolve(true)
   await flush()
