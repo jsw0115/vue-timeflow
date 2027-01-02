@@ -133,6 +133,41 @@ class TicketTriageTest {
         assertEquals(List.of(mine + 1, theirs + 1), List.of(notices(member), notices(other)));
     }
 
+    @Test void anEmptyReplyKeepsWhatTheGroupWasAlreadyTold() {
+        String main = ticket(other, "BUG"), id = ticket(member, "BUG");
+        reply(member, id, Map.of("reply", "중간 답변", "duplicateOf", main));
+        var before = row(id);
+        as(account(UserRole.ADMIN), "ADMIN");
+        reply(other, main, Map.of("status", "HOLD", "stage", "FIXING", "applyToDuplicates", true));
+        var after = row(id);
+        assertEquals(List.of("HOLD", "FIXING", "중간 답변", before.get("repliedBy")), List.of(after.get("status"), after.get("stage"), after.get("reply"), after.get("repliedBy")));
+        // 대표에 답변을 적으면 아직 답변 완료가 아닌 문의에는 그 답변이 간다
+        reply(other, main, Map.of("reply", "고치는 중이에요", "applyToDuplicates", true));
+        assertEquals("고치는 중이에요", row(id).get("reply"));
+    }
+
+    @Test void anAnsweredTicketInTheGroupOnlyFollowsTheStage() {
+        Instant now = Instant.now();
+        String main = ticket(other, "BUG"), id = ticket(member, "BUG");
+        screenshot(member, id, now);
+        reply(member, id, Map.of("status", "ANSWERED", "reply", "먼저 보낸 답변", "duplicateOf", main));
+        var before = row(id);
+        var expires = expires(id);
+        int told = notices(member);
+
+        reply(other, main, Map.of("stage", "FIXING", "applyToDuplicates", true));
+        assertKept(before, "FIXING", row(id));
+        assertEquals(told, notices(member));
+        reply(other, main, Map.of("status", "ANSWERED", "reply", "대표 답변", "stage", "RELEASED", "applyToDuplicates", true));
+        assertKept(before, "RELEASED", row(id));
+        assertEquals(expires, expires(id));
+        // 배포 완료가 된 소식만 한 번 더 간다
+        assertEquals(told + 1, notices(member));
+        assertEquals(1, store.all(member, FeatureType.NOTIFICATION).stream().filter(row -> "제보한 버그를 고쳐 배포했어요".equals(row.get("title"))).count());
+        var logged = store.all(FeatureStore.SYSTEM, FeatureType.AUDIT).stream().filter(row -> id.equals(row.get("target"))).map(row -> ((Map<?, ?>) row.get("detail")).get("status")).toList();
+        assertEquals(List.of("ANSWERED", "ANSWERED", "ANSWERED"), logged);
+    }
+
     @Test void aStaleVersionChangesNothingInTheGroup() {
         String main = ticket(other, "BUG"), id = ticket(member, "BUG");
         reply(member, id, Map.of("duplicateOf", main));
@@ -174,20 +209,18 @@ class TicketTriageTest {
         Instant now = Instant.now();
         String main = ticket(other, "BUG"), id = ticket(member, "BUG");
         for (var each : Map.of(main, other, id, member).entrySet())
-            jdbc.update("INSERT INTO support_screenshot (id, owner_id, ticket_id, content_type, width, height, size_bytes, content, created_at, expires_at) VALUES (?, ?, ?, 'image/png', 1, 1, 1, ?, ?, ?)",
-                "S" + each.getKey().substring(1), each.getValue(), each.getKey(), new byte[] { 1 }, utc(now), utc(now.plus(Duration.ofDays(180))));
+            screenshot(each.getValue(), each.getKey(), now);
         reply(member, id, Map.of("duplicateOf", main));
         reply(other, main, Map.of("status", "ANSWERED", "reply", "답변", "applyToDuplicates", true));
         for (String each : List.of(main, id)) {
-            var expires = jdbc.queryForObject("SELECT expires_at FROM support_screenshot WHERE ticket_id = ?", LocalDateTime.class, each).toInstant(ZoneOffset.UTC);
-            assertTrue(Duration.between(now, expires).toDays() <= 90, each);
+            assertTrue(Duration.between(now, expires(each)).toDays() <= 90, each);
         }
     }
 
     @Test void membersSeeTheStageButNotTheTriage() {
         String main = ticket(other, "BUG"), id = ticket(member, "BUG");
         reply(member, id, Map.of("stage", "FIXING", "severity", "BLOCKER", "duplicateOf", main, "ref", "BUG-1", "status", "ANSWERED", "reply", "답변"));
-        as(member);
+        as(member, "USER");
         var support = new SupportController(records, store, days, mock(LiveLogin.class), screenshots);
         var mine = ((FeaturePage) support.tickets(0, 20).data()).items().get(0);
         assertEquals("FIXING", mine.get("stage"));
@@ -202,7 +235,16 @@ class TicketTriageTest {
         when(users.findById(user.getId())).thenReturn(Optional.of(user));
         return user.getId();
     }
-    private void as(String user) { SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "member@example.test", "USER", null, null, 0), null, List.of())); }
+    private void as(String user, String role) { SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "someone@example.test", role, null, null, 0), null, List.of())); }
+    private void screenshot(String owner, String ticket, Instant now) {
+        jdbc.update("INSERT INTO support_screenshot (id, owner_id, ticket_id, content_type, width, height, size_bytes, content, created_at, expires_at) VALUES (?, ?, ?, 'image/png', 1, 1, 1, ?, ?, ?)",
+            "S" + ticket.substring(1), owner, ticket, new byte[] { 1 }, utc(now), utc(now.plus(Duration.ofDays(180))));
+    }
+    private Instant expires(String ticket) { return jdbc.queryForObject("SELECT expires_at FROM support_screenshot WHERE ticket_id = ?", LocalDateTime.class, ticket).toInstant(ZoneOffset.UTC); }
+    private static void assertKept(Map<String, Object> before, String stage, Map<String, Object> after) {
+        assertEquals(stage, after.get("stage"));
+        for (String key : List.of("status", "reply", "repliedBy", "answeredAt")) assertEquals(before.get(key), after.get(key), key);
+    }
     private String ticket(String owner, String category) { return store.create(owner, FeatureType.TICKET, Map.of("title", "제목", "body", "본문", "category", category)).get("id").toString(); }
     private Map<String, Object> row(String id) { return admin.tickets().stream().filter(ticket -> id.equals(ticket.get("id"))).findFirst().orElseThrow(); }
     private long version(String id) { return ((Number) row(id).get("version")).longValue(); }

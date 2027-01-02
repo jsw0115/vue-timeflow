@@ -2523,7 +2523,7 @@
         },
         "applyToDuplicates": {
           "type": "boolean",
-          "description": "묶인 문의에도 상태·단계·답변을 함께 적용한다."
+          "description": "묶인 문의에도 상태·단계·답변을 함께 적용한다. 이미 답변 완료인 문의는 단계만 바꾸고, 빈 답변은 적용하지 않는다."
         }
       },
       "required": [

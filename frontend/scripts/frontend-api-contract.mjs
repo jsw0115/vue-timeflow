@@ -284,7 +284,7 @@ const custom = {
     stage: { type: 'string', enum: ['', 'REPRODUCED', 'FIXING', 'RELEASED', 'REVIEWING', 'PLANNED', 'APPLIED'], description: 'BUG는 REPRODUCED·FIXING·RELEASED, IMPROVEMENT는 REVIEWING·PLANNED·APPLIED만 받는다.' },
     severity: { type: 'string', enum: ['', 'BLOCKER', 'ERROR', 'ANNOYANCE', 'TEXT'], description: 'BUG만 받는다.' },
     duplicateOf: { ...string(26), description: '같은 건의 대표 문의 ID.' }, ref: { type: 'string', pattern: '^([A-Z]{2,5}-\\d{1,6})?$', description: '처리 번호.' },
-    applyToDuplicates: { ...boolean, description: '묶인 문의에도 상태·단계·답변을 함께 적용한다.' } }, ['userId', 'version', 'status']),
+    applyToDuplicates: { ...boolean, description: '묶인 문의에도 상태·단계·답변을 함께 적용한다. 이미 답변 완료인 문의는 단계만 바꾸고, 빈 답변은 적용하지 않는다.' } }, ['userId', 'version', 'status']),
   'POST /api/support/tickets': ref('TICKETCreate'), 'POST /api/reports/draft': object({ date, category: string() }, ['date']),
   'POST /api/reports/{reportKey}': ref('REPORTUpsert'), 'POST /api/diary/{date}': ref('DIARYDateUpsert'),
   'PUT /api/attachments/{id}/retention': object({ days: integer(0, 365) }, ['days']),
@@ -293,7 +293,7 @@ const custom = {
   'POST /api/settings/notifications/kakao/verify': object({ phone: string(), code: string(), consent: boolean }),
   'POST /api/cofocus/rooms': object({ title: string(), recordingConsent: boolean }),
 }
-// 문의 접수·내 문의 목록의 항목. 답변 상태(status·reply·repliedAt)는 답한 뒤에만 있다
+// 문의 접수·내 문의 목록의 항목. 답변 상태(status·reply·answeredAt)는 답한 뒤에만 있다
 const ticketProgress = { stage: { type: 'string', enum: ['', 'REPRODUCED', 'FIXING', 'RELEASED', 'REVIEWING', 'PLANNED', 'APPLIED'], description: '운영자가 적은 처리 단계. 없으면 빠지거나 빈 글자다.' }, answeredAt: { type: 'string', format: 'date-time', description: '답변 완료가 된 때. 답변 완료가 아니거나 시각을 남기기 전에 답한 문의에는 없다.' } }
 schemas.SupportTicket = { ...schemas.TICKETResponse, properties: { ...schemas.TICKETResponse.properties, ...ticketProgress, screenshotCount: { ...integer(0, 3), description: '아직 볼 수 있는 스크린샷 장수. 지웠거나 만료된 것은 빠진다.' } } }
 // 관리자가 보는 문의. 그림 내용은 싣지 않고 파일 경로로 하나씩 받는다
@@ -557,7 +557,7 @@ const operationNotes = {
   'POST /api/chat/rooms/{id}/messages': '커뮤니티 이용이 제한된 동안에는 커뮤니티 채팅방만 403이다. 같은 clientMessageId의 재전송은 처음 결과를 준다.',
   'DELETE /api/support/tickets/{id}/screenshots': '내 문의에 붙인 스크린샷을 모두 지운다. 문의는 남는다. 이미 지웠어도 204이고, 없거나 다른 계정의 문의는 404다. 지운 그림도 24시간 10장 한도에 센다.',
   'GET /api/admin/tickets/screenshots/{fileId}': '제보에 붙은 스크린샷 파일(운영 관리자). 열 때마다 감사 로그에 TICKET_SCREENSHOT_VIEW를 남긴다. 첨부 파일로 내려주고 저장하지 않게 한다(no-store). 없거나 지웠거나 만료된 그림은 404다.',
-  'PUT /api/admin/tickets/{id}': '문의 답변과 상태 변경. stage·severity·duplicateOf·ref는 보낸 것만 바꾸고 빈 글자면 지운다. 단계와 묶기는 버그 제보와 개선 요청에만, 심각도는 버그 제보에만 쓴다. 대표는 같은 유형이고 다른 문의에 묶이지 않아야 하며, 묶인 문의가 있는 문의는 다른 문의에 묶을 수 없다(400). applyToDuplicates면 묶인 문의에도 상태·단계·답변을 한 번에 적용하고, 이미 답변 완료인 문의는 답변만 그대로 둔다. 새로 답변 완료가 되거나 단계가 RELEASED·APPLIED가 되면 문의한 사람에게 알림을 한 번 보낸다. 낡은 version은 409이고 아무것도 바뀌지 않는다. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.',
+  'PUT /api/admin/tickets/{id}': '문의 답변과 상태 변경. stage·severity·duplicateOf·ref는 보낸 것만 바꾸고 빈 글자면 지운다. 단계와 묶기는 버그 제보와 개선 요청에만, 심각도는 버그 제보에만 쓴다. 대표는 같은 유형이고 다른 문의에 묶이지 않아야 하며, 묶인 문의가 있는 문의는 다른 문의에 묶을 수 없다(400). applyToDuplicates면 묶인 문의에도 상태·단계·답변을 한 번에 적용하고, 이미 답변 완료인 문의는 상태와 답변을 그대로 두고 단계만 바꾼다. reply가 비어 있으면 묶인 문의의 답변은 그대로 둔다. 새로 답변 완료가 되거나 단계가 RELEASED·APPLIED가 되면 문의한 사람에게 알림을 한 번 보낸다. 낡은 version은 409이고 아무것도 바뀌지 않는다. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.',
   'POST /api/support/tickets': '문의 접수. 그림이 있든 없든 계정마다 24시간에 20건까지 받고 넘으면 429다. 버그 제보(BUG)는 스크린샷 1~3장을 multipart/form-data로 함께 보낼 수 있다(ticket은 application/json, files는 파일마다 반복). 모두 검사한 뒤 문의와 그림을 함께 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. PNG·JPEG만, 한 장 3 MiB, 한 변 10000px, 2000만 화소까지다. 펼친 크기가 80 MB를 넘는 그림(색마다 16비트인 큰 PNG)과 여러 스캔으로 나눈 JPEG(progressive)도 400이다. 이름과 보낸 형식은 보지 않고 내용으로 판단한다. 서버가 그림을 다시 만들어 촬영 정보를 지운다. 24시간에 10장을 넘으면 429이고 지운 그림도 센다. 거절된 것까지(503은 빼고) 10분에 20번을 넘게 보내도, 같은 계정이 앞서 보낸 그림을 처리하는 중이어도 429다. 로그인·문의 내용·한도를 먼저 본 뒤 그림을 읽으며, 서버가 다른 그림을 처리하느라 5초 넘게 기다리면 503이다. 그림은 올린 뒤 180일 안에 지운다.',
   'GET /api/admin/mentor/applications': '대기 중인 선배 인증 신청(오래된 순). 선배 심사 관리자와 최고 관리자만. revokedBefore는 그 계정의 지난 자격 해제 횟수다. 증빙은 이름과 크기만 준다.',
   'PUT /api/admin/mentor/applications/{id}': '승인·반려. 반려에는 reason이 필요하고 승인에서는 쓰지 않는다. 승인하면 선배 역할과 결정 1년 뒤의 만료일을 주고, 두 경우 모두 증빙을 지우고 신청자에게 알린다. 대상의 로그인은 끊지 않는다. 자기 신청, 이미 결정·취소된 신청, 다른 version, 정지·삭제·탈퇴 신청 계정의 승인은 409다.',

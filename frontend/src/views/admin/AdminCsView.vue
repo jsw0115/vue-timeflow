@@ -187,7 +187,7 @@ async function reloadAfterConflict() { closeReply(); await load(); await rowFocu
     <p id="cs-reply-help" class="input-field-help" :data-state="needsReply ? 'error' : undefined">{{ needsReply ? tr('답변 완료로 바꾸려면 답변을 입력해 주세요.') : tr('저장하면 사용자의 고객지원 화면에 이 답변과 상태가 보여요. 서버가 감사 로그를 남겨요.') }}</p>
     <template v-if="replying.ticket.duplicateCount">
       <label class="cs-all"><input v-model="replying.all" type="checkbox" aria-describedby="cs-all-help" />{{ tr('묶인 문의 {n}건에도 같은 상태·단계·답변 적용', { n: replying.ticket.duplicateCount }) }}</label>
-      <p id="cs-all-help" class="input-field-help" data-state="warning">{{ tr('답변이 묶인 모두에게 가요. 개인 내용은 적지 마세요.') }} {{ tr('이미 답변한 문의의 답변은 그대로 둬요.') }}</p>
+      <p id="cs-all-help" class="input-field-help" data-state="warning">{{ tr('답변이 묶인 모두에게 가요. 개인 내용은 적지 마세요.') }} {{ tr('이미 답변 완료인 문의는 단계만 바뀌어요. 답변을 비워 두면 묶인 문의의 답변은 그대로예요.') }}</p>
     </template>
     <p v-if="saving.state === 'failed'" class="input-field-help" data-state="error" role="alert">{{ tr(saving.message) }}</p>
     <template #footer>

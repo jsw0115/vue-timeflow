@@ -129,7 +129,7 @@ test('창은 유형에 맞는 칸만 보이고, 바뀐 것만 보낸 뒤 묶기�
 test('대표는 경고를 읽고 묶인 문의에 함께 적용하며, 거절된 내용은 그대로 둔다', async () => {
   const { vm, text } = await open([tk('대표', { duplicateCount: 3 })])
   vm.openReply(tickets[0]); await flush()
-  assert.match(text(), /묶인 문의 3건에도 같은 상태·단계·답변 적용[\s\S]*답변이 묶인 모두에게 가요\. 개인 내용은 적지 마세요\./)
+  assert.match(text(), /묶인 문의 3건에도 같은 상태·단계·답변 적용[\s\S]*답변이 묶인 모두에게 가요\. 개인 내용은 적지 마세요\. 이미 답변 완료인 문의는 단계만 바뀌어요\. 답변을 비워 두면 묶인 문의의 답변은 그대로예요\./)
   assert.doesNotMatch(text(), /같은 건의 대표/)
   Object.assign(vm.replying, { reply: '고쳤어요', stage: 'RELEASED', all: true })
   answer = () => reply(409, '충돌')

@@ -264,7 +264,7 @@
 - `PUT /api/admin/tickets/{id}`: 기존 `{userId, version, reply, status}`에 선택 `stage, severity, duplicateOf, ref, applyToDuplicates`. 필드가 없으면 그대로, 빈 문자열이면 지운다.
   - `stage`: BUG는 `REPRODUCED|FIXING|RELEASED`, IMPROVEMENT는 `REVIEWING|PLANNED|APPLIED`. `severity`: BUG만 `BLOCKER|ERROR|ANNOYANCE|TEXT`. 일반 문의에 주면 400.
   - `duplicateOf`: 있는 문의, 같은 유형, 자기 아님, 대표가 다시 묶여 있지 않음, 이 문의에 묶인 것이 없음. 어기면 400. `ref`: `^[A-Z]{2,5}-\d{1,6}$`.
-  - `applyToDuplicates`: 묶인 문의에도 상태·단계·답변을 한 트랜잭션에서 적용한다. 이미 `ANSWERED`인 문의는 답변만 그대로 두고 단계는 적용하며, 아래 규칙대로 알림도 간다. 화면은 체크 옆에 답변이 묶인 모두에게 간다는 경고를 보인다. 스크린샷 만료일 갱신(버그 설계의 `ANSWERED` 규칙)도 문의마다 같은 함수를 거친다.
+  - `applyToDuplicates`: 묶인 문의에도 상태·단계·답변을 한 트랜잭션에서 적용한다. 이미 `ANSWERED`인 문의는 상태와 답변을 그대로 두고 단계만 적용하며, 아래 규칙대로 알림도 간다. `reply`가 비어 있으면 묶인 문의의 답변은 그대로 둔다(DEC-457). 화면은 체크 옆에 답변이 묶인 모두에게 간다는 경고를 보인다. 스크린샷 만료일 갱신(버그 설계의 `ANSWERED` 규칙)도 문의마다 같은 함수를 거친다.
 - 상태가 `ANSWERED`가 되면 `answeredAt`을 기록하고 벗어나면 지운다. `ANSWERED`가 되거나 단계가 `RELEASED`·`APPLIED`가 되면 주인에게 알림(분류 `문의`, `/settings/support`). 값이 바뀔 때 한 번이다.
 - `GET /api/admin/tickets`: `stage, severity, duplicateOf, ref, duplicateCount, answeredAt` 추가.
 - `GET /api/support/tickets`: `stage`, `answeredAt`만 더 나간다. 사용자 등록 요청은 이 필드들을 받지 않는다.

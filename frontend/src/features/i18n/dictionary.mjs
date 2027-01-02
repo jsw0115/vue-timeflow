@@ -5057,7 +5057,7 @@ export const EN = {
   "{name}님 제재하기": "Restrict {name}",
   "운영 기준에 따라 경고를 받았어요. 이유: {reason}": "You received a warning. Reason: {reason}",
   "커뮤니티 이용 제한이 해제됐어요.": "Your community restriction was lifted.",
-  "{n}번째 글의 작성자 제재": "Restrict the author of post {n}",
+  "{n}번째 글의 작성자 제재": "Restrict author of post {n}",
   "지금 제재보다 더 센 제재로만 바꿀 수 있어요.": "You can only replace it with a stronger restriction.",
   "그사이 제재가 바뀌었어요. 지금 제재를 확인하고 다시 눌러 주세요.": "The restriction changed in the meantime. Check the current one, then try again.",
   "적용 중인 제재가 바뀌었어요. 목록을 새로 불러와 주세요.": "The active restriction has changed. Reload the list.",
@@ -5087,7 +5087,7 @@ export const EN = {
   "BUG-12처럼 영어 대문자와 숫자로 적어요. 문의한 사람에게는 보이지 않아요.": "Use capital letters and a number, like BUG-12. The person who asked can't see it.",
   "묶인 문의 {n}건에도 같은 상태·단계·답변 적용": "Apply the same status, phase, and reply to {n} grouped tickets",
   "답변이 묶인 모두에게 가요. 개인 내용은 적지 마세요.": "Your reply goes to everyone grouped here. Leave out personal details.",
-  "이미 답변한 문의의 답변은 그대로 둬요.": "Tickets you already answered keep their reply.",
+  "이미 답변 완료인 문의는 단계만 바뀌어요. 답변을 비워 두면 묶인 문의의 답변은 그대로예요.": "Tickets already answered only change phase. If you leave the reply empty, grouped tickets keep their replies.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

@@ -252,7 +252,7 @@ public class AdminService {
     private static Map<String,Object> withScreenshots(Map<String,Object> ticket, List<Map<String,Object>> images) {
         var row = new LinkedHashMap<>(ticket); row.put("screenshots", images); return row;
     }
-    /** 단계·심각도·묶기·처리 번호는 요청에 있을 때만 바꾼다. applyToDuplicates면 묶인 문의에도 상태·단계·답변을 함께 적용한다(관리자 운영 설계 6-6). */
+    /** 단계·심각도·묶기·처리 번호는 요청에 있을 때만 바꾼다. applyToDuplicates면 묶인 문의에도 상태·단계·답변을 함께 적용한다(관리자 운영 설계 6-6). 이미 답변 완료인 묶인 문의는 단계만 바꾸고, 빈 답변은 묶인 문의에 넘기지 않는다(DEC-457). */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> reply(String id, Map<String,Object> body) {
         requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status", "stage", "severity", "duplicateOf", "ref", "applyToDuplicates"));
@@ -282,8 +282,10 @@ public class AdminService {
         if (all) for (String each : triage.grouped(id)) {
             var ticket = tickets.get(each);
             if (ticket == null) throw new ApiException(ErrorCode.CONFLICT, "묶인 문의가 바뀌었습니다. 다시 조회해주세요.");
-            answer(owners.get(each), ticket, FeatureInput.version(ticket), status, stage, "ANSWERED".equals(ticket.get("status")) ? null : reply, now, told);
-            audit("TICKET_REPLY", each, Map.of("status", status));
+            boolean sent = "ANSWERED".equals(ticket.get("status"));
+            String next = sent ? "ANSWERED" : status;
+            answer(owners.get(each), ticket, FeatureInput.version(ticket), next, stage, sent || reply.isBlank() ? null : reply, now, told);
+            audit("TICKET_REPLY", each, Map.of("status", next));
         }
         told.forEach((owner, title) -> social.notify(owner, "문의", title, "/settings/support"));
         return withScreenshots(triage.with(row), screenshots.list(user, id, now));
