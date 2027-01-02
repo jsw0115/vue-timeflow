@@ -418,7 +418,15 @@ const sanction = object({
   id: string(26), userId: string(36), nickname: string(80), kind: choice('WARN', 'SUSPEND', 'BAN'), reason: string(200), startsAt: instant,
   endsAt: { ...instantOrNull, description: 'SUSPEND에만 있다.' }, liftedAt: instantOrNull, liftReason: { type: ['string', 'null'], maxLength: 200 }
 }, ['id', 'userId', 'nickname', 'kind', 'reason', 'startsAt', 'endsAt', 'liftedAt', 'liftReason'])
+// 관리자 첫 화면. 역할에 없는 칸은 응답에 없다
+const adminHome = object({
+  todo: object(Object.fromEntries(['mentorApplications', 'reports', 'overdueTickets', 'openBugs', 'newPosts'].map((key) => [key, integer(0)]))),
+  weekly: filled({ communityPosts: integer(0), mentorPosts: integer(0), mentorAnswers: integer(0) }),
+  members: filled({ total: integer(0), active: integer(0) }),
+  recentAudit: { ...array(filled({ action: string(100), actor: string(36), createdAt: instant })), maxItems: 5 }
+}, ['todo', 'members'])
 const responseOverrides = {
+  'GET /api/admin/home': adminHome,
   'GET /api/admin/sanctions': pageOf(sanction), 'POST /api/admin/sanctions': sanction, 'PUT /api/admin/sanctions/{id}/lift': sanction,
   'GET /api/user/community-restriction': { anyOf: [object({ kind: choice('SUSPEND', 'BAN'), endsAt: { ...instantOrNull, description: '영구 정지면 null.' }, reason: string(200) }, ['kind', 'endsAt', 'reason']), { type: 'null' }] },
   'GET /api/admin/posts/community': pageOf(adminCommunityPost), 'GET /api/admin/posts/mentor': pageOf(adminMentorPost),
@@ -573,6 +581,7 @@ const operationNotes = {
   'GET /api/mentor/questions/similar': 'title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 많이 들어간 순, 같으면 최신순으로 다섯 건까지. 보이는 질문만 나오고 지운 질문은 빠진다. 맞는 낱말이 없으면 빈 목록이다.',
   'POST /api/mentor/reports': '선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 다른 신고와 합쳐 24시간에 20건을 넘으면 429, 모르는 사유·종류는 400, 정지 계정은 403.',
   'GET /api/admin/moderation': '커뮤니티 글·댓글, 이용자, 채팅 신고 한 쪽. ADMIN_OPS만. state는 pending(처리 대기, 오래된 순, 기본)·done(처리함, 새것부터), 다른 값은 400. size는 1~100, 기본 20. total은 그 상태의 전체 수다.',
+  'GET /api/admin/home': '관리자 첫 화면의 수. 관리자 역할이면 누구나 부르고, 역할에 없는 칸은 응답에 없다. mentorApplications는 ADMIN_MENTOR_REVIEW, reports·overdueTickets·openBugs·newPosts와 weekly(7일)는 ADMIN_OPS, recentAudit(최근 5건)는 ADMIN_SYSTEM이고 SUPER_ADMIN은 모두 받는다. reports는 커뮤니티·채팅·이용자 신고와 선배 신고의 대기 합, overdueTickets는 답변 완료가 아닌 48시간 넘은 문의다.',
   'GET /api/admin/posts/community': '새 커뮤니티 글(비공개 포함, 새것부터). ADMIN_OPS만. size는 1~100, 기본 20.',
   'DELETE /api/admin/posts/community/{communityId}/{postId}': '글과 댓글·좋아요를 지운다. ADMIN_OPS만. 그 글의 대기 신고(댓글 신고 포함)를 함께 닫고 신고자, 글 작성자, 신고된 댓글의 작성자에게 알린다. 되돌릴 수 없다. 이미 지운 글은 404, 그 사이 바뀐 글은 409. 감사 로그 POST_REMOVE를 남긴다.',
   'GET /api/admin/posts/mentor': '새 선배 팁·질문(새것부터, 작성자가 지운 글 제외). ADMIN_OPS만. 익명 글에는 작성자 칸이 없다. size는 1~100, 기본 20.',

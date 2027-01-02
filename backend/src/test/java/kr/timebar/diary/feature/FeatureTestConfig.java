@@ -86,6 +86,7 @@ public class FeatureTestConfig {
     @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, kr.timebar.diary.mentor.MentorStore mentors, SocialService social, SupportScreenshots screenshots) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, new kr.timebar.diary.security.AdminTwoFactorProperties(), settings, mentors, new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), social, screenshots); }
     @Bean AdminPostService adminPosts(AdminService admin, FeatureStore store, JdbcTemplate jdbc, SocialService social, UserRepository users, kr.timebar.diary.mentor.MentorReportService reports) { return new AdminPostService(admin, store, jdbc, social, users, reports); }
     @Bean SanctionGate sanctionGate(JdbcTemplate jdbc) { return new SanctionGate(jdbc); }
+    @Bean AdminHomeService adminHome(AdminService admin, FeatureStore store, JdbcTemplate jdbc) { return new AdminHomeService(admin, store, jdbc); }
     @Bean SanctionAdminService sanctions(AdminService admin, UserRepository users, JdbcTemplate jdbc) { return new SanctionAdminService(admin, users, jdbc); }
     @Bean LoginThrottleRepository throttles() {
         var throttles = mock(LoginThrottleRepository.class);
