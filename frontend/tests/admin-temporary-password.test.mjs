@@ -342,3 +342,18 @@ test('목록이 낡아 비밀번호가 필요하다는 답을 받으면 목록�
   assert.deepEqual(calls(PUT('stopped')).map((each) => each.given), [{ status: 'ACTIVE' }, { status: 'ACTIVE', currentPassword: PASSWORD }])
   assert.equal(box(), undefined)
 })
+
+test('72시간 거절 문구는 서버가 적은 시각을 그대로 넣어 영어로도 보인다', async () => {
+  const REFUSAL = '2단계 인증 초기화나 임시 비밀번호 발급 뒤 72시간이 지나야 해요. 1월 4일 14:07부터 할 수 있어요.'
+  for (const [opening, confirm] of [[() => open('active'), SEND], [async () => { rowButton('2단계 인증 초기화', 'ops').on.click(); await flush() }, '초기화']]) {
+    L.setBodyLocale('ko')
+    await flush()
+    next(ISSUE('active'), () => reply(409, null, REFUSAL))
+    next('POST /api/admin/users/ops/2fa-reset', () => reply(409, null, REFUSAL))
+    await opening(); await type(PASSWORD); await press(confirm)
+    assert.ok(alerts().includes(REFUSAL), alerts())
+    L.setBodyLocale('en'); await flush()
+    assert.ok(alerts().includes('Wait 72 hours after a two-step reset or temporary password. Available from January 4 at 2:07 PM.'), alerts())
+    box().on.close(); await flush()
+  }
+})

@@ -1,5 +1,5 @@
 <script setup>
-import { tr } from '../../store/locale'
+import { bodyLocale, tr } from '../../store/locale'
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
@@ -11,7 +11,7 @@ import { reveal } from '../../composables/reveal.js'
 import { session } from '../../features/auth/session.js'
 import { adminAccess, adminClient, adminVerify, twoFactorStatus } from '../../features/admin/admin.js'
 import TemporaryPassword from '../../features/admin/TemporaryPassword.vue'
-import { ACCOUNT_ROLES, CLOSED_STATE, PASSWORD_REFUSALS, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
+import { ACCOUNT_ROLES, CLOSED_STATE, PASSWORD_REFUSALS, adminErrorLine, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
 
 /**
  * 사용자 관리. 서버 계정 목록을 불러 정지·해제와 강제 로그아웃을 한다. 감사 로그는 서버가 남긴다(PR-10 5단계, UF-117).
@@ -72,6 +72,7 @@ function stateClass(s) {
 const busy = ref('')
 const notice = ref('')
 const actionError = ref('')
+const errorLine = (message) => adminErrorLine(message, tr, bodyLocale.value)
 // 목록이 낡아 비밀번호 없이 보냈을 때의 서버 답(AdminService.confirmPassword)
 const PASSWORD_NEEDED = 'currentPassword를 입력해주세요.'
 /** needsPassword를 주면 비밀번호가 필요하다는 답에 목록을 새로 읽고 그것을 부른다. */
@@ -268,7 +269,7 @@ async function closeIssue() {
     :total-count="users.length"
   />
   <p v-if="notice" class="badge ok" style="display: inline-block; margin-bottom: 12px" role="status">{{ tr(notice) }}</p>
-  <p v-if="actionError" class="input-field-help" data-state="error" role="alert">{{ tr(actionError) }}</p>
+  <p v-if="actionError" class="input-field-help" data-state="error" role="alert">{{ errorLine(actionError) }}</p>
   <p v-if="status === 'loading' && !users.length" class="input-field-help" role="status">{{ tr('사용자를 불러오는 중이에요.') }}</p>
   <section v-else-if="status === 'error'" class="card">
     <div class="empty-state" role="status"><p>{{ tr(loadError) }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
@@ -311,7 +312,7 @@ async function closeIssue() {
       </label>
     </fieldset>
     <p v-if="editingRoles.id === session.userId" class="form-note">{{ tr('자신의 최고 관리자 역할은 뺄 수 없어요.') }}</p>
-    <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ tr(roleError) }}</p>
+    <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ errorLine(roleError) }}</p>
     <form class="role-password" novalidate @submit.prevent="saveRoles">
       <div ref="passwordBox" aria-live="polite">
         <TbField v-slot="{ id, describedby, invalid }" :label="tr('현재 비밀번호')" :help="tr('내 계정의 비밀번호를 입력해 주세요.')" :error="tr(passwordError)">
@@ -327,7 +328,7 @@ async function closeIssue() {
 
   <TbModal v-if="asking" size="sm" :title="asking.title" @close="closeAsk">
     <p :id="noteId" class="ask-note">{{ asking.description }}</p>
-    <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ tr(roleError) }}</p>
+    <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ errorLine(roleError) }}</p>
     <form class="role-password" novalidate @submit.prevent="sendAsk">
       <div ref="passwordBox" aria-live="polite">
         <TbField v-slot="{ id, describedby, invalid }" :label="tr('현재 비밀번호')" :help="tr('내 계정의 비밀번호를 입력해 주세요.')" :error="tr(passwordError)">
