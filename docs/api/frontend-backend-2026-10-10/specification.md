@@ -2261,6 +2261,49 @@ verify는 self(직접 인증, 기본) 또는 record(실시간 실제 기록으�
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/focus/room
+
+인증은 JWT이며 소스는 FocusRoomController.java다. 성공 HTTP는 200다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/focus/rooms/{roomId}
+
+인증은 JWT이며 소스는 FocusRoomController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | roomId | String | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/focus/rooms/{roomId}
+
+인증은 JWT이며 소스는 FocusRoomController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | roomId | String | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/focus/rooms/{roomId}
+
+인증은 JWT이며 소스는 FocusRoomController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | roomId | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| recordingId | string | 예 | 기능 규약 참조 |
+| join | boolean | 예 | 기능 규약 참조 |
+
+join true는 참여(12시간을 새로 센다). false는 자동 갱신으로, 같은 방에 참여 중일 때만 기록 번호를 바꾸고 만료는 그대로다. 다른 칸이 있으면 400이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/focus/sessions
 
 인증은 JWT이며 소스는 RecordsController.java다. 성공 HTTP는 200다.
@@ -4980,6 +5023,43 @@ version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있�
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## DELETE /api/work/daily-template
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | version | Long | 아니오 | 없음 |
+
+기본 양식으로 돌린다. version을 빼면 지금 있는 것을 지우고, 없어도 204다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/daily-template
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/work/daily-template
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| body | string | 예 | 길이 ≤ 20000 |
+| project | string 또는 null | 아니오 | 기능 규약 참조 |
+| sub | string 또는 null | 아니오 | 기능 규약 참조 |
+| item | string 또는 null | 아니오 | 기능 규약 참조 |
+| detail | string 또는 null | 아니오 | 기능 규약 참조 |
+| version | integer | 아니오 | 최소 1 |
+
+주간보고 양식. project·sub·item·detail은 빈 값도 되고 앞 공백에 뜻이 있어 다듬지 않는다.
+
+일일 보고 양식(계정당 하나). version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/work/days
 
 인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
@@ -5040,6 +5120,38 @@ from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 �
 |---|---|---|---|---|
 | path | id | String | 예 | 없음 |
 | query | version | long | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/work/imports
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| header | Idempotency-Key | String | 아니오 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| days | array | 예 | 기능 규약 참조 |
+
+날짜별 일지를 한 번에 저장한다. log는 PUT /api/work/logs/{date} 본문에서 date·version을 뺀 것이고, 그 날 일지가 있으면 version을 보낸다. 일지가 있는데 version이 없거나 다르면, 일지가 없는데 version을 보내면 409이고 어느 날도 바뀌지 않는다. 날짜 중복·801일 이상·모르는 칸·일지 검증 실패는 400이다. 같은 Idempotency-Key와 같은 본문으로 다시 보내면 다시 쓰지 않고 지금의 가져오기 요약을 준다(되돌리기 자료가 없으면 404).
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/imports/last
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+되돌릴 수 있는 마지막 가져오기의 시각과 남은 날 수. 없으면 null이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/work/imports/last/undo
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+마지막 가져오기를 되돌린다. 새로 생긴 날은 지우고 겹친 날은 앞 내용으로 저장한다. 가져온 뒤 고친 날은 두고 kept에 날짜를 준다. 되돌릴 것이 없으면 404다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -5115,7 +5227,7 @@ version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있�
 | path | date | String | 예 | 없음 |
 | query | version | long | 예 | 없음 |
 
-그 날의 이력도 함께 지운다.
+그 날의 이력과 가져오기 되돌리기 자료도 함께 지운다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

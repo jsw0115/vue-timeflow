@@ -4,6 +4,9 @@ import { hideSecrets, sameHidden, showSecrets } from '../../features/work/secret
 
 const copyOf = (value) => JSON.parse(JSON.stringify(value))
 
+/** 양식 기록의 초안. 기록에 없는 칸은 기본 양식(blank)의 값이다. */
+export const templateDraft = (blank) => (record) => Object.fromEntries(Object.keys(blank).map((key) => [key, record?.[key] ?? blank[key]]))
+
 /**
  * read(key)는 서버 기록(없으면 null), write(key, body)는 저장한 기록을 준다.
  * toDraft(기록|null)는 화면에서 고치는 값, toBody(초안)는 보낼 값이다. onSaved는 저장이 끝난 뒤 부른다.
@@ -77,4 +80,40 @@ export function workRecord({ read, write, toDraft, toBody = (draft) => draft, on
   }
   const dispose = () => { run++ }
   return { state, open, load, ensure, submit, save, keepMine, useLatest, keep, refill, dispose }
+}
+
+/**
+ * 저장한 양식을 지워 기본 양식으로 되돌린다. template은 workRecord가 준 양식 기록이다. read·remove는 서버의 양식 읽기·지우기,
+ * confirm·tr은 부르는 쪽의 확인 창·번역, moved()는 묻는 사이 보던 것이 바뀌었는지, left()는 화면을 떠났는지다.
+ */
+export async function resetTemplate(template, { read, remove, blank, confirm, tr, moved, left }) {
+  if (!(await confirm({
+    tone: 'destructive',
+    title: tr('기본 양식으로 되돌릴까요?'),
+    description: tr('저장한 양식을 지워요. 업무일지와 계획은 그대로예요.'),
+    confirmLabel: tr('되돌리기'),
+  })) || moved()) return
+  const form = template.state
+  let refused = false, latest = null
+  // 409여도 비교 화면으로 보내지 않는다. 그 화면의 '내 내용으로 다시 저장'은 되돌리기가 아니라 고치던 양식을 저장한다
+  const reset = async (version) => {
+    try { return await remove(version) } catch (error) { if (error?.status !== 409) throw error }
+    refused = true
+    latest = null
+    latest = await read()
+    if (left()) throw new Error('left') // 화면을 떠났으면 다른 화면에서 묻지 않는다
+    if (latest && !(await confirm({
+      tone: 'destructive',
+      title: tr('그래도 기본 양식으로 되돌릴까요?'),
+      description: tr('다른 곳에서 양식을 먼저 바꿨어요. 되돌리면 그 양식을 지워요.'),
+      confirmLabel: tr('되돌리기'),
+    }))) throw new Error('declined')
+    if (left()) throw new Error('left')
+    refused = false
+    return latest ? reset(latest.version) : null // null이면 다른 곳에서 이미 되돌렸다
+  }
+  if (!form.record || await template.submit(reset, templateDraft(blank)(null))) return template.open(null)
+  if (!refused || left()) return
+  if (latest && !form.dirty) template.open(latest)
+  else form.detail = tr('다른 곳에서 양식을 먼저 바꿔서 되돌리지 않았어요. 다시 시도해 주세요.')
 }

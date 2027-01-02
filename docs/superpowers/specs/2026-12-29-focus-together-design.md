@@ -151,7 +151,7 @@ A를 고른다. 집중 중에는 화면을 끄는 것이 정상이라 연결 여
 | 불러오는 중 | `TbStateView loading` |
 | 쓸 수 없음(503) | `TbStateView error`, 서버 문구, '다시 시도'. 혼자 타이머는 그대로 동작 |
 | 방 없음 | `empty`, '대화 만들기' → `/chat`. "커뮤니티 방은 채팅을 한 번 열면 여기에 나와요" |
-| 방 고름, 참여 전 | 지금 참여자 목록, 안내, '참여하기'(타이머 없으면 '타이머 시작하고 참여') |
+| 방 고름, 참여 전 | 지금 참여자 목록, 안내, '참여하기'(다른 방에 참여 중이면 '이 방으로 옮기기', 타이머 없으면 어느 쪽이든 '타이머 시작하고 참여') |
 | 참여자 0명 | "아직 집중하는 사람이 없어요" |
 | 참여 중 | 목록, '참여 끝내기' |
 | 참여 중, 내가 숨김(`joined` true, 내 줄 없음) | "타이머를 시작하면 다시 보여요", '참여 끝내기' |
@@ -161,10 +161,10 @@ A를 고른다. 집중 중에는 화면을 끄는 것이 정상이라 연결 여
 | 타이머 입력 오류 | 참여 버튼 비활성(`FocusView`의 `inputError`) |
 | 갱신 실패 | 마지막 목록 유지, "목록을 새로 읽지 못했어요"와 '다시 시도' |
 
-카드는 먼저 `GET /api/focus/room`을 부르고, 성공한 뒤에만 방 목록을 그린다(503이면 '쓸 수 없음'). 방 목록은 `chatStore`의 `chat.rooms`를 쓰고 `roomCursor`가 있으면 '방 더 보기'(`loadRooms(true)`)를 둔다. 참여 중이면 그 방을, 아니면 아무것도 고르지 않은 상태로 시작한다. 참여 중에 다른 방을 고르면 참여 버튼이 '이 방으로 옮기기'가 된다.
+카드는 먼저 `GET /api/focus/room`을 부르고, 성공한 뒤에만 방 목록을 그린다(503이면 '쓸 수 없음'). 방 목록은 `chatStore`의 `chat.rooms`를 쓰고 `roomCursor`가 있으면 '방 더 보기'(`loadRooms(true)`)를 둔다. 참여 중이면 그 방을, 아니면 아무것도 고르지 않은 상태로 시작한다. 참여 중에 다른 방을 고르면 참여 버튼이 '이 방으로 옮기기'가 된다. 진행 중 타이머가 없으면 타이머를 시작한다고 알리는 '타이머 시작하고 참여'를 보인다.
 
 ### 키보드·포커스
-- 모든 조작은 Tab과 Enter/Space로 된다. `관리` 버튼 접근 이름은 "{name}님 차단·신고"다.
+- 모든 조작은 Tab과 Enter/Space로 된다. `관리` 버튼 접근 이름은 보이는 글자로 시작하는 "관리, {name}님 차단·신고"다.
 - 참여하면 '참여 끝내기'로, 끝내면 '참여하기'로 포커스를 옮긴다.
 - 주기 갱신은 포커스를 옮기지 않는다. 초점 있던 줄이 사라지면 카드 제목으로 옮긴다.
 - 낭독(`aria-live="polite"`)은 인원 수가 바뀔 때만 한다. 시간 갱신은 읽지 않는다.
@@ -187,8 +187,9 @@ A를 고른다. 집중 중에는 화면을 끄는 것이 정상이라 연결 여
 | 집중 | Focusing |
 | 쉼 | Resting |
 | 1분 미만 | Under 1 min |
-| 관리 | Manage |
+| 관리 | Actions |
 | {name}님 차단·신고 | Block or report {name} |
+| 관리, {name}님 차단·신고 | Actions, block or report {name} |
 | 아직 집중하는 사람이 없어요 | No one is focusing yet |
 | 참여가 끝났어요 | You are no longer in this focus session |
 | 타이머를 시작하면 다시 보여요 | Start a timer to appear again |
@@ -197,7 +198,7 @@ A를 고른다. 집중 중에는 화면을 끄는 것이 정상이라 연결 여
 | 커뮤니티 방은 채팅을 한 번 열면 여기에 나와요 | A community room shows up after you open its chat once |
 | 목록을 새로 읽지 못했어요 | Could not refresh the list |
 | 이 방 구성원에게 닉네임, 집중·쉼, 기록한 시간이 보여요. 참여하지 않은 구성원도 볼 수 있어요. 타이머 제목은 보이지 않아요. | People in this room, including those who have not joined, can see your nickname, focusing or resting, and recorded time. Your timer title stays private. |
-| 앱을 닫거나 로그아웃해도, 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 보여요(참여한 지 12시간까지). 그 사이 집중 화면에서 다음 타이머를 시작하면 다시 보여요. 바로 사라지려면 '참여 끝내기'를 누르세요. 타이머는 계속 돌아요. | Even if you close the app or sign out, you stay visible while your timer runs or is paused and for 15 minutes after it ends, up to 12 hours after joining. Starting another timer on the Focus screen in that time shows you again. Choose Leave to disappear now. Your timer keeps running. |
+| 앱을 닫거나 로그아웃해도, 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 보여요(참여한 지 12시간까지). 끝낸 지 15분이 지나면 숨겨지지만 참여는 남아 있어요. 참여한 지 12시간 안에 집중 화면에서 타이머를 시작하거나, 다른 화면에서 시작한 타이머가 있는 채로 집중 화면을 열거나 돌아오면 다시 보여요. 바로 사라지려면 '참여 끝내기'를 누르세요. 타이머는 계속 돌아요. | Even if you close the app or sign out, you stay visible while your timer runs or is paused and for 15 minutes after it ends, up to 12 hours after joining. Once those 15 minutes pass, you are hidden but still joined. Within 12 hours of joining, you appear again if you start a timer on the Focus screen, or open or return to the Focus screen while a timer started elsewhere is active. Choose Leave to disappear now. Your timer keeps running. |
 | 대화 만들기 | Start a chat |
 | 이 서버에서는 같이 하기를 쓸 수 없어요. | Focus together is not available on this server. |
 | 같이 하기를 잠시 쓸 수 없어요. | Focus together is temporarily unavailable. |
@@ -268,8 +269,8 @@ FocusRoom = { joined: boolean, total: number, participants: [ { userId, nickname
 - 내려받기·백업: 참여 상태는 사용자 자료로 내려받지 않고 DB 백업에도 없다. 집중 시간은 기존 실제 기록으로 내려받는다.
 
 `components/LegalDocument.vue`
-- 1항(`:135` 목록)에 추가: "같이 하기에 참여할 때: 참여한 채팅방과 화면에 보일 타이머 기록 번호. 참여를 끝내거나 참여한 지 12시간이 지나면 지웁니다."
-- 5항(`:157` 아래)에 추가: "채팅방에서 '같이 하기'에 참여하면 그 방 구성원에게 닉네임, 집중·쉼 상태, 기록한 시간이 보입니다. 타이머 제목과 기록 내용, 화면과 영상은 보이지 않고, 서로 차단한 사람에게는 보이지 않습니다. 앱을 닫아도 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 계속 보이고, 그 사이 다음 타이머를 시작하면 다시 보입니다. 참여한 지 12시간이 지나거나 '참여 끝내기'를 누르면 사라집니다."
+- 1항(`:135` 목록)에 추가: "같이 하기에 참여할 때: 참여한 채팅방, 화면에 보일 타이머 기록 번호, 그 방에 들어온 시각. 참여를 끝내거나 참여한 지 12시간이 지나면 지웁니다. 방별 참여자 목록의 계정 번호는 아무도 그 방의 목록을 읽지 않으면 최대 24시간 가까이 남을 수 있습니다."
+- 5항(`:157` 아래)에 추가: "채팅방에서 '같이 하기'에 참여하면 그 방 구성원에게 닉네임, 집중·쉼 상태, 기록한 시간이 보입니다. 타이머 제목과 기록 내용, 화면과 영상은 보이지 않습니다. 어느 한쪽이라도 차단하면 서로 보이지 않습니다. 앱을 닫아도 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 계속 보입니다. 그 뒤에는 숨겨지지만 참여는 남아 있습니다. 참여한 지 12시간 안에 집중 화면에서 타이머를 시작하거나, 다른 화면에서 시작한 타이머가 있는 채로 집중 화면을 열거나 돌아오면 다시 보입니다. 참여한 지 12시간이 지나거나 '참여 끝내기'를 누르면 사라집니다."
 - 판은 병합일이 아니라 배포일로 정한다. 현재 판(v2.6)의 시행일 2027-01-01 전에 배포하고 v2.6 동의를 받은 운영 계정이 없으면 v2.6 본문에 넣는다. 시행일 뒤(당일 포함)에 배포하면 새 판 번호와 시행일을 사용자가 정하고, `LegalDocument.vue:17`, `backend/src/main/java/kr/timebar/diary/auth/LegalEdition.java:6`, 사전, 판 문자열을 고정한 시험을 함께 고친다.
 
 ## 9. 구현 범위

@@ -57,7 +57,8 @@ function workedProjects(items, nameOf) {
 export function toLog(draft, nameOf = (item) => item.projectName) {
   const projects = workedProjects(draft.items, nameOf)
   const log = {
-    date: draft.date, startTime: draft.startTime, endTime: draft.endTime,
+    // 서버는 빈 시각 글자를 받지 않는다. 적지 않은 시각은 칸을 두지 않는다
+    date: draft.date, ...(draft.startTime ? { startTime: draft.startTime } : {}), ...(draft.endTime ? { endTime: draft.endTime } : {}),
     items: draft.items.map((item) => ({ id: item.id, projectId: item.projectId, projectName: nameOf(item), sub: item.sub.trim(), title: item.title.trim(), details: detailLines(item.detail), status: item.status, excluded: item.excluded })),
     shares: draft.split ? projects.filter(({ projectId }) => filled(draft.shares[projectId])).map(({ projectId }) => ({ projectId, md: draft.shares[projectId] })) : [],
   }
@@ -554,10 +555,12 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   onScopeDispose(() => { view++; loads++; account++ })
 
   return reactive({
+    // current는 적고 있는 내용을 보낼 모양으로 만든 것이다(일일 보고가 쓴다)
+    current: log,
     month, date, status, stale, base, draft, dirty, saving, conflict, history, leaving, leaveError, removeError, removing, missed,
     day, cells, worked, featureProjects, errors, compareRows,
     missingYears: computed(() => summary.value?.missingHolidayYears ?? []),
     holidayName, load, go, moveMonth, mayLeave, save, keepMine, useLatest, remove, openHistory, restore, clearHistory,
-    keep, refill, empty: () => fill(null), addLeave, addItem, removeItem, setFeature, addProject, subsOf, describe,
+    keep, refill, empty: () => fill(null), discard: () => (conflict.value ? useLatest() : fill(base.value)), addLeave, addItem, removeItem, setFeature, addProject, subsOf, describe,
   })
 }

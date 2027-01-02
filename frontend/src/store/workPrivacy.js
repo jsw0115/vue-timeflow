@@ -1,4 +1,5 @@
 import { reactive, watch } from 'vue'
+import { session } from '../features/auth/session.js'
 
 /**
  * 업무·경력 데이터 보호 정책.
@@ -9,7 +10,9 @@ import { reactive, watch } from 'vue'
  *   - 공유 페이로드를 만들 때는 반드시 sanitizeForShare()를 거치게 해서, 실수로 넘겨도 걸러지게 한다.
  *   - 포트폴리오만 예외적으로 "링크를 아는 사람"에게 공개할 수 있고, 그때도 항목 단위로 사용자가 고른다.
  */
-const STORAGE_KEY = 'timeflow.workPrivacy.v1'
+// 계정마다 따로 저장한다. 로그인하지 않았으면 guest 칸이다
+const STORAGE_KEY = 'timeflow.workPrivacy.v2'
+const keyOf = (userId) => `${STORAGE_KEY}:${userId || 'guest'}`
 
 /** 어떤 경우에도 타 사용자에게 노출하지 않는 도메인 */
 export const PRIVATE_DOMAINS = ['work', 'wbs', 'career', 'resume', 'portfolio']
@@ -19,41 +22,64 @@ export const VISIBILITY = {
   link: { label: '링크가 있는 사람', desc: '링크를 받은 사람만 볼 수 있어요' },
 }
 
-function load() {
+const defaults = () => ({
+  // 업무·경력 기록은 기본이 비공개이고, UI에서 바꿀 수 없다(정책 고정)
+  portfolioVisibility: 'private',
+  portfolioSharedIds: [],
+  maskCompanyNames: true,
+  excludeFromRanking: true,
+  excludeFromAi: true,
+  watermarkExports: true,
+  accessLog: [],
+})
+
+function load(key) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(key)
     const saved = raw ? JSON.parse(raw) : null
     // 예전 판이 첫 줄에 넣던 고정 예시는 실제 기록이 아니어서 뺀다(IMP-103)
     if (Array.isArray(saved?.accessLog)) saved.accessLog = saved.accessLog.filter((a) => !(a.id === 1 && a.at === '2026-09-05 21:04'))
-    return saved
+    return { ...defaults(), ...saved }
   } catch {
-    return null
+    return defaults()
   }
 }
 
-export const workPrivacy = reactive(
-  load() ?? {
-    // 업무·경력 기록은 기본이 비공개이고, UI에서 바꿀 수 없다(정책 고정)
-    portfolioVisibility: 'private',
-    portfolioSharedIds: [],
-    maskCompanyNames: true,
-    excludeFromRanking: true,
-    excludeFromAi: true,
-    watermarkExports: true,
-    accessLog: [],
+// 쓰지 않는 v1 칸은 지운다
+try {
+  localStorage.removeItem('timeflow.workPrivacy.v1')
+} catch {
+  // 저장할 수 없는 환경
+}
+
+let key = keyOf(session.userId)
+export const workPrivacy = reactive(load(key))
+
+// 계정이 바뀌는 동안 읽어 넣는 값은 저장하지 않는다
+let switching = false
+watch(
+  () => session.userId,
+  (userId) => {
+    key = keyOf(userId)
+    switching = true
+    Object.assign(workPrivacy, load(key))
+    switching = false
   },
+  { flush: 'sync' },
 )
 
+// 바로 저장해야 계정이 바뀌기 직전의 값이 그 계정 칸에 남는다
 watch(
   workPrivacy,
   (v) => {
+    if (switching) return
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(v))
+      localStorage.setItem(key, JSON.stringify(v))
     } catch {
       // 저장할 수 없는 환경 — 세션 내 상태만 유지
     }
   },
-  { deep: true },
+  { deep: true, flush: 'sync' },
 )
 
 /** 공유·랭킹·커뮤니티로 나가는 데이터에서 비공개 도메인 항목을 제거한다 */

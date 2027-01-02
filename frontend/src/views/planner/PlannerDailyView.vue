@@ -57,7 +57,7 @@ const FULL_DAY_KEY = 'timebar.planner.fullDay.v1'
 const fullDay = ref((() => { try { return localStorage.getItem(FULL_DAY_KEY) === '1' } catch { return false } })())
 watch(fullDay, (value) => { try { localStorage.setItem(FULL_DAY_KEY, value ? '1' : '0') } catch { /* 저장하지 못해도 이번 화면에는 적용된다 */ } })
 // 일정·계획 블록·실제 기록은 오늘 화면과 같은 dayData가 모은다(T6)
-const { blocks: dayBlocks, records: dayRecords, events: dayEvents, reloadBlocks, planState, planFailed, planPending, retryPlan } = useDayData(reviewDate)
+const { blocks: dayBlocks, records: dayRecords, events: dayEvents, reloadBlocks, applyBlock, planState, planFailed, planPending, retryPlan } = useDayData(reviewDate)
 const selectedRecord = computed(() => records.value.find(row => row.id === route.query.recording))
 const now = useNow()
 const nowMin = computed(() => nowMinutes(reviewDate.value, startHour.value, now.value))
@@ -135,7 +135,7 @@ const review = computed(() => reviewStore.find(reviewDate.value))
       <AccountDayNotice message="하루 시작 시각을 불러오지 못해 타임바를 0시 기준으로 그려요." />
       <TbStateView v-if="planFailed || retrying" ref="planError" state="error" :title="tr('계획을 불러오지 못했어요')" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retry }" />
       <!-- 모두 보기에서는 같은 시간축 위에 계획(왼쪽)과 실제 기록(오른쪽) 두 줄을 나란히 그려 겹치지 않게 비교한다. 오늘 화면과 같은 타임라인이다 -->
-      <DayTimeline ref="timeline" class="planner-day-timeline" :date="reviewDate" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :recording="live.recording" :now-ms="live.nowMs" :filter="timelineFilter" :full-day="fullDay" :loading="timelineUnknown" :gaps="gaps" @open-record="wanted = $event" />
+      <DayTimeline ref="timeline" class="planner-day-timeline" :date="reviewDate" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :recording="live.recording" :now-ms="live.nowMs" :filter="timelineFilter" :full-day="fullDay" :loading="timelineUnknown" :gaps="gaps" :reload-blocks="reloadBlocks" :apply-block="applyBlock" :toast-blocked="!!undoable && !undoable.hidden" @open-record="wanted = $event" />
 
       <div class="actual-list">
         <h4>{{ tr('실제 기록') }} <span class="figure">{{ dayRecords.length }}</span></h4>

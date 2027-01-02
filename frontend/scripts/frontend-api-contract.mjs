@@ -110,7 +110,7 @@ const arrays = { tags: array(string()), achievements: array(string()), skillTags
 const featureSource = java.find(source => source.includes('public enum FeatureType'))
 for (const match of featureSource.matchAll(/(\w+)\("([^"]*)",\s*"([^"]*)"\)/g)) {
   const [_, name, fields] = match, required = match[3].split(' ').filter(Boolean)
-  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'WORK_LOG_HISTORY', 'DISMISSED_REMINDER', 'TEAM_RESULT_APPROVAL', 'TICKET_TRIAGE'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
+  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'WORK_LOG_HISTORY', 'WORK_IMPORT_UNDO', 'DISMISSED_REMINDER', 'TEAM_RESULT_APPROVAL', 'TICKET_TRIAGE'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
   const properties = {}
   for (const field of fields.split(' ')) {
     properties[field] = booleans.has(field) ? boolean : numbers[field] ?? arrays[field] ?? (['date', 'startDate', 'endDate', 'from', 'to', 'deadline', 'appliedDate', 'interviewDate'].includes(field) ? date : ['startedAt', 'endedAt'].includes(field) ? { type: 'string', format: 'date-time' } : field === 'value' ? { oneOf: [{ type: 'object', additionalProperties: true }, { type: 'array', items: {} }] } : field === 'recurrence' ? ref('Recurrence') : field === 'goal' ? ref('Goal') : string(['body', 'handover', 'problem', 'process', 'outcome', 'contribution', 'duties', 'motivation', 'competency', 'problemSolving', 'collaboration', 'growth'].includes(field) ? 20000 : 200))
@@ -151,6 +151,9 @@ schemas.WORK_LABORUpsert.description = '한 달의 공수 계산표. items는 �
 schemas.WORK_HANDOVERCreate.description = '저장한 때의 프로젝트 이름·MD·작업 제목을 그대로 담는다. from~to는 최대 400일이다. 저장 크기는 최대 1 MiB다. 비밀번호로 보이는 줄은 화면이 저장 전에 묻고 내보낼 때 빼며 서버는 막지 않는다.'
 schemas.MONEYCreate.description = 'KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.'
 schemas.WORK_RECORDCreate.description = '종료 일시는 시작 이후. 반차는 같은 날짜와 half 필수. 연차는 leaveDays 0.5일 단위. 외근·출장은 location, 출장은 expense, 외근의 transport·expense는 선택. booking·approval·claim(교통 예약·비용 결재·청구)은 외근·출장만 todo·done이고 빈 값이면 해당 없음. 이직은 toCompany/role 필수.'
+const { date: _logDate, version: _logVersion, ...importLogProperties } = schemas.WORK_LOGUpsert.properties
+const workImportSummary = object({ createdAt: { type: 'string', format: 'date-time' }, count: integer(1, 800) }, ['createdAt', 'count'])
+schemas.WorkImportRequest = object({ days: { type: 'array', minItems: 1, maxItems: 800, items: object({ date: { type: 'string', format: 'date' }, version: integer(1), log: object(importLogProperties, ['items']) }, ['date', 'log']) } }, ['days'])
 schemas.WORK_LOGUpsert.description = '하루 1건의 업무일지. items는 작업(상태 done·doing·planned, excluded면 보고에서 뺀다), shares는 직접 나눈 공수다. 덮어쓰면 바로 전 내용이 이력에 남고 날짜마다 최근 20개를 둔다. 비밀번호로 보이는 줄은 화면이 저장 전에 묻고 서버는 막지 않는다.'
 schemas.WORK_WEEKUpsert.description = '그 주 월요일을 키로 하는 차주 계획. carried는 넘어온 주 수다.'
 schemas.WORK_TEMPLATEUpsert.description = '주간보고 양식. project·sub·item·detail은 빈 값도 되고 앞 공백에 뜻이 있어 다듬지 않는다.'
@@ -235,7 +238,7 @@ const custom = {
   'POST /api/contacts/{id}/account': { ...object({ version: integer(1) }, ['version']), description: '연락처 이메일과 정확히 같은 활성 계정을 찾아 accountId·accountNickname을 넣는다(Q-21). 이메일이 없으면 400, 없는 계정·자기 자신·차단은 같은 404, 사람 찾기와 같은 1분 20번 제한(429). 일반 저장에서는 이 두 값을 받지 않고, 이메일이 바뀌면 연결을 끊는다.' },
   'POST /api/events/templates/{id}/apply': object({ date, startTime: string(5) }, ['date', 'startTime']),
   'POST /api/planner/templates/{id}/apply': object({ date }, ['date']),
-  'PUT /api/planner/reviews/{date}': ref('REVIEWDateUpsert'), 'PUT /api/planner/canvas': ref('BOARDUpsert'), 'PUT /api/work/logs/{date}': ref('WORK_LOGUpsert'), 'PUT /api/work/weeks/{monday}': ref('WORK_WEEKUpsert'), 'PUT /api/work/report-template': ref('WORK_TEMPLATEUpsert'), 'PUT /api/work/rates': ref('WORK_RATEUpsert'), 'PUT /api/work/classify/{kind}': ref('WORK_CLASSIFYUpsert'), 'PUT /api/work/labor/{month}': ref('WORK_LABORUpsert'), 'POST /api/work/labor/{month}/confirm': object({ version: integer(1) }, ['version']), 'POST /api/work/labor/{month}/unlock': object({ version: integer(1) }, ['version']), 'POST /api/work/handovers': ref('WORK_HANDOVERCreate'), 'POST /api/user/withdrawal': { ...object({ password: { ...string(), minLength: 1 }, code: string(), recoveryCode: string() }, ['password']), description: needsCode }, 'PUT /api/work/resume': ref('RESUMEUpsert'), 'PUT /api/work/cover-letter': ref('COVER_LETTERUpsert'),
+  'PUT /api/planner/reviews/{date}': ref('REVIEWDateUpsert'), 'PUT /api/planner/canvas': ref('BOARDUpsert'), 'PUT /api/work/logs/{date}': ref('WORK_LOGUpsert'), 'PUT /api/work/weeks/{monday}': ref('WORK_WEEKUpsert'), 'PUT /api/work/report-template': ref('WORK_TEMPLATEUpsert'), 'PUT /api/work/daily-template': ref('WORK_TEMPLATEUpsert'), 'POST /api/work/imports': ref('WorkImportRequest'), 'PUT /api/work/rates': ref('WORK_RATEUpsert'), 'PUT /api/work/classify/{kind}': ref('WORK_CLASSIFYUpsert'), 'PUT /api/work/labor/{month}': ref('WORK_LABORUpsert'), 'POST /api/work/labor/{month}/confirm': object({ version: integer(1) }, ['version']), 'POST /api/work/labor/{month}/unlock': object({ version: integer(1) }, ['version']), 'POST /api/work/handovers': ref('WORK_HANDOVERCreate'), 'POST /api/user/withdrawal': { ...object({ password: { ...string(), minLength: 1 }, code: string(), recoveryCode: string() }, ['password']), description: needsCode }, 'PUT /api/work/resume': ref('RESUMEUpsert'), 'PUT /api/work/cover-letter': ref('COVER_LETTERUpsert'),
   'POST /api/work/portfolio-links': { ...object({ itemIds: array(string(100)), scope: { type: 'string', enum: ['public', 'link'] }, expiresInDays: { type: 'integer', enum: [1, 7, 30, 90] }, password: { type: 'string', minLength: 4, maxLength: 100 } }, ['itemIds']), description: '고른 포트폴리오 항목만 여는 링크(Q-22). scope 기본 link: 1·7·30·90일(기본 90, DEC-61) 뒤 만료, 검색 차단, 주소는 이 응답에서 한 번만 보인다. public: 만료 없음, 목록에서 주소를 다시 보인다. 열린 링크는 20개까지(넘으면 409). password(Q-39)는 link에만 선택으로 받고 해시만 저장한다. public에 보내면 400.' },
   'POST /api/public/portfolios/{token}/unlock': { ...object({ password: string(100) }, ['password']), description: '비밀번호가 걸린 링크 열기(Q-39). 맞으면 공개 항목, 틀리면 401, 틀린 횟수가 10번이 되면 403(잠김). 비밀번호가 없는 링크는 바로 내용을 준다. 만료·닫힘은 404.' },
   'PUT /api/work/portfolio-attachments/{id}': { ...object({ shared: boolean }, ['shared']), description: '내 첨부를 공개 링크에 포함할지 바꾼다(PR-26 ②). 기본값은 false(공개 링크에 포함 안 함). 켠 파일만 링크로 내려받을 수 있고, 링크를 만든 뒤에 바꿔도 읽는 때 바로 반영된다. 모르는 필드와 불리언이 아닌 값은 400, 내 첨부가 아니면 404.' },
@@ -292,6 +295,7 @@ const custom = {
   'POST /api/billing/checkout': object({ planId: string(), returnUrl: string() }), 'POST /api/billing/cancel': object({ reason: string() }),
   'POST /api/settings/notifications/kakao/verify': object({ phone: string(), code: string(), consent: boolean }),
   'POST /api/cofocus/rooms': object({ title: string(), recordingConsent: boolean }),
+  'PUT /api/focus/rooms/{roomId}': { ...object({ recordingId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{16,80}$' }, join: boolean }, ['recordingId', 'join']), description: 'join true는 참여(12시간을 새로 센다). false는 자동 갱신으로, 같은 방에 참여 중일 때만 기록 번호를 바꾸고 만료는 그대로다. 다른 칸이 있으면 400이다.' },
 }
 // 문의 접수·내 문의 목록의 항목. 답변 상태(status·reply·answeredAt)는 답한 뒤에만 있다
 const ticketProgress = { stage: { type: 'string', enum: ['', 'REPRODUCED', 'FIXING', 'RELEASED', 'REVIEWING', 'PLANNED', 'APPLIED'], description: '운영자가 적은 처리 단계. 없으면 빠지거나 빈 글자다.' }, answeredAt: { type: 'string', format: 'date-time', description: '답변 완료가 된 때. 답변 완료가 아니거나 시각을 남기기 전에 답한 문의에는 없다.' } }
@@ -305,6 +309,9 @@ const flexible = properties => ({ type: 'object', properties, additionalProperti
 const instantOrNull = { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] }
 schemas.Withdrawal = object({ requestedAt: instantOrNull, closesAt: instantOrNull }, ['requestedAt', 'closesAt'])
 const orNull = name => ({ anyOf: [ref(name), { type: 'null' }] })
+// 같이 하기(DEC-268). 닉네임·상태·시간 말고는 싣지 않는다
+schemas.Participant = object({ userId: string(36), nickname: string(80), state: choice('FOCUSING', 'RESTING'), elapsedSeconds: integer(0) }, ['userId', 'nickname', 'state', 'elapsedSeconds'])
+schemas.FocusRoom = object({ joined: boolean, total: integer(0), participants: { type: 'array', items: ref('Participant'), maxItems: 100 } }, ['joined', 'total', 'participants'])
 const instant = { type: 'string', format: 'date-time' }
 const actualTimer = { mode: choice('pomodoro', 'countdown', 'stopwatch'), targetMinutes: integer(1, 1440), pauses: { type: 'array', maxItems: 100, items: object({ from: instant, to: instant }, ['from']), description: '서버 시각으로 찍은 일시정지 구간. 끝(to)이 없는 구간은 일시정지 중인 마지막 하나뿐이다. 기록 시간에서 뺀다.' } }
 const actualFields = { title: string(200), startedAt: instant, endedAt: instant, timeZone: string(200), state: choice('RUNNING', 'PAUSED', 'COMPLETED'), elapsedSeconds: integer(0), finishKey: string(80), sourceKind: choice('task', 'schedule'), sourceId: string(100), ...actualTimer }
@@ -503,6 +510,9 @@ const responseOverrides = {
   'PUT /api/work/logs/{date}': ref('WORK_LOGResponse'), 'GET /api/work/logs/{date}/history': array(object({ savedAt: { type: 'string', format: 'date-time' }, log: ref('WORK_LOGUpsert') }, ['savedAt', 'log'])),
   'GET /api/work/weeks/{monday}': object({ plan: orNull('WORK_WEEKResponse'), previous: orNull('WORK_WEEKResponse') }, ['plan', 'previous']), 'PUT /api/work/weeks/{monday}': ref('WORK_WEEKResponse'),
   'GET /api/work/report-template': orNull('WORK_TEMPLATEResponse'), 'PUT /api/work/report-template': ref('WORK_TEMPLATEResponse'),
+  'GET /api/work/daily-template': orNull('WORK_TEMPLATEResponse'), 'PUT /api/work/daily-template': ref('WORK_TEMPLATEResponse'),
+  'POST /api/work/imports': workImportSummary, 'GET /api/work/imports/last': { anyOf: [workImportSummary, { type: 'null' }] },
+  'POST /api/work/imports/last/undo': object({ restored: integer(0), removed: integer(0), kept: array({ type: 'string', format: 'date' }) }, ['restored', 'removed', 'kept']),
   'GET /api/work/rates': orNull('WORK_RATEResponse'), 'PUT /api/work/rates': ref('WORK_RATEResponse'),
   'GET /api/work/classify/{kind}': orNull('WORK_CLASSIFYResponse'), 'PUT /api/work/classify/{kind}': ref('WORK_CLASSIFYResponse'),
   'GET /api/work/labor/{month}': orNull('WORK_LABORResponse'), 'PUT /api/work/labor/{month}': ref('WORK_LABORResponse'), 'POST /api/work/labor/{month}/confirm': ref('WORK_LABORResponse'), 'POST /api/work/labor/{month}/unlock': ref('WORK_LABORResponse'),
@@ -531,6 +541,8 @@ const responseOverrides = {
   'GET /api/communities/{id}/challenges/{challengeId}/checkins': { ...array(ref('ChallengeCheckin')), description: 'userId로 한 사람만 고를 수 있다. 다른 참여자에게는 날짜·인증 방식만 보이고, 기록 제목·시각·분은 본인 것과 기록 공개 챌린지에 동의한 참여자 것만 담는다.' },
   'PUT /api/communities/{id}/challenges/{challengeId}/checkins/{date}': ref('ChallengeCheckin'),
   'GET /api/notifications': pageOf(ref('NOTIFICATIONResponse')), 'PUT /api/notifications/{id}/read': ref('NOTIFICATIONResponse'),
+  'GET /api/focus/room': object({ roomId: { type: ['string', 'null'] } }, ['roomId']),
+  'GET /api/focus/rooms/{roomId}': ref('FocusRoom'), 'PUT /api/focus/rooms/{roomId}': ref('FocusRoom'),
   'GET /api/integrations/capabilities': array(object({ feature: string(), available: { const: false }, status: { const: 'PROVIDER_REQUIRED' } }, ['feature', 'available', 'status'])),
   'GET /api/sync/status': object({ providers: array({}), conflicts: array({}), logs: array({}), available: { const: false } }, ['providers', 'conflicts', 'logs', 'available']),
   'GET /api/user/social-accounts': { type: 'array', maxItems: 0, items: {} },
@@ -596,12 +608,17 @@ const operationNotes = {
   'DELETE /api/mentor/applications/pending': '대기 신청을 취소하고 증빙 파일을 지운다. 기존 승인은 그대로다. 대기 신청이 없으면 404, 정지·탈퇴 신청 계정은 403.',
   'GET /api/work/days': 'from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 업무 기록이며 취소·다른 담당자 것도 준다(화면이 거른다). holidayYears는 서버가 공휴일 목록을 가진 연도 전부다.',
   'PUT /api/work/logs/{date}': singleDocNote + ' 내용이 같으면 이력을 남기지 않는다.',
-  'DELETE /api/work/logs/{date}': '그 날의 이력도 함께 지운다.',
+  'DELETE /api/work/logs/{date}': '그 날의 이력과 가져오기 되돌리기 자료도 함께 지운다.',
   'GET /api/work/logs/{date}/history': '최신이 먼저다. savedAt은 그 내용을 저장했던 시각이다. 되돌리기는 log를 지금 version으로 다시 PUT한다.',
   'GET /api/work/weeks/{monday}': 'plan은 그 주에 저장한 계획, previous는 그 앞 주들 가운데 마지막으로 저장한 계획이다. 월요일이 아니면 400이다.',
   'PUT /api/work/weeks/{monday}': singleDocNote,
   'PUT /api/work/report-template': singleDocNote,
   'DELETE /api/work/report-template': '기본 양식으로 돌린다. version을 빼면 지금 있는 것을 지우고, 없어도 204다.',
+  'PUT /api/work/daily-template': `일일 보고 양식(계정당 하나). ${singleDocNote}`,
+  'DELETE /api/work/daily-template': '기본 양식으로 돌린다. version을 빼면 지금 있는 것을 지우고, 없어도 204다.',
+  'POST /api/work/imports': '날짜별 일지를 한 번에 저장한다. log는 PUT /api/work/logs/{date} 본문에서 date·version을 뺀 것이고, 그 날 일지가 있으면 version을 보낸다. 일지가 있는데 version이 없거나 다르면, 일지가 없는데 version을 보내면 409이고 어느 날도 바뀌지 않는다. 날짜 중복·801일 이상·모르는 칸·일지 검증 실패는 400이다. 같은 Idempotency-Key와 같은 본문으로 다시 보내면 다시 쓰지 않고 지금의 가져오기 요약을 준다(되돌리기 자료가 없으면 404).',
+  'GET /api/work/imports/last': '되돌릴 수 있는 마지막 가져오기의 시각과 남은 날 수. 없으면 null이다.',
+  'POST /api/work/imports/last/undo': '마지막 가져오기를 되돌린다. 새로 생긴 날은 지우고 겹친 날은 앞 내용으로 저장한다. 가져온 뒤 고친 날은 두고 kept에 날짜를 준다. 되돌릴 것이 없으면 404다.',
   'PUT /api/work/rates': singleDocNote,
   'GET /api/work/classify/{kind}': 'kind는 categories(실적 분류와 옮긴 작업) 또는 defects(결함·개선 유형)다. 다른 값은 404다.',
   'PUT /api/work/classify/{kind}': singleDocNote,
@@ -712,13 +729,14 @@ for (const operation of operations) {
   const responses = {}
   if (!unavailable) responses[operation.status] = operation.status === 204 ? { description: '본문 없음.' } : { description: external ? '미연결 상태. 연동 성공이 아님.' : successNotes[key] ?? '성공. 세부 정책은 README와 기능 규약을 따른다.', content: { [binary ? 'application/octet-stream' : sse ? 'text/event-stream' : 'application/json']: { schema: binary || sse ? { type: 'string', ...(binary ? { format: 'binary' } : {}) } : envelope(data) } } }
   const dailyRoute = key === 'POST /api/mentor/posts'
+  const focusRoute = operation.controller === 'FocusRoomController'
   const reportRoute = key === 'POST /api/mentor/reports' || operation.method === 'POST' && operation.route.endsWith('/report')
-  const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 413: '파일이나 요청 전체가 서버 상한(11 MiB)을 넘음. 앞단 프록시가 답하면 본문이 JSON이 아닐 수 있어 상태 코드로 판단한다.', 429: ticketRoute ? '스크린샷 24시간 10장 또는 10분 20번 한도 초과, 또는 같은 계정의 앞 요청을 처리하는 중.' : dailyRoute ? '하루 질문 한도 초과.' : reportRoute ? '최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.' + (operation.route.startsWith('/api/chat/') ? ' 채팅은 1분 10번 제한도 있다.' : '') : '열린 채팅 창 한도 초과.', 503: ticketRoute ? '그림을 처리하는 요청이 몰림. 잠시 뒤 다시 보낸다.' : '외부 제공자 및 어댑터 미설정.',
+  const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 413: '파일이나 요청 전체가 서버 상한(11 MiB)을 넘음. 앞단 프록시가 답하면 본문이 JSON이 아닐 수 있어 상태 코드로 판단한다.', 429: focusRoute ? '계정당 분당 한도 초과(읽기 60, PUT 30, DELETE 30).' : ticketRoute ? '스크린샷 24시간 10장 또는 10분 20번 한도 초과, 또는 같은 계정의 앞 요청을 처리하는 중.' : dailyRoute ? '하루 질문 한도 초과.' : reportRoute ? '최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.' + (operation.route.startsWith('/api/chat/') ? ' 채팅은 1분 10번 제한도 있다.' : '') : '열린 채팅 창 한도 초과.', 503: ticketRoute ? '그림을 처리하는 요청이 몰림. 잠시 뒤 다시 보낸다.' : '외부 제공자 및 어댑터 미설정.',
     ...(restrictedRoutes.has(key) ? { 403: '역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).' } : {}),
     ...(challengeRoute ? { 401: '확인표가 끝났거나 무효(10분, 비밀번호·역할 변경 등). 비밀번호부터 다시 로그인한다.' } : {}),
     ...(codeRoute ? { 503: '앱 코드를 확인할 수 없는 서버(키 없음, 저장한 비밀 값을 풀 수 없음). 복구 코드는 통한다.' } : {}),
     ...(twoFactorRoute || resetRoute ? { 403: '역할 부족, 정지 계정, 또는 코드·비밀번호를 여러 번 틀려 잠김.', 503: ['POST /api/user/2fa/setup', 'POST /api/user/2fa/confirm'].includes(key) ? '새 앱을 등록할 수 없는 서버(키 없음).' : key === 'POST /api/auth/2fa/verify' || operation.route.startsWith('/api/user/2fa/') ? '앱 코드를 확인할 수 없는 서버(키 없음, 저장한 비밀 값을 풀 수 없음). 복구 코드는 통한다.' : '2단계 인증을 끈 서버. 코드 확인은 저장한 비밀 값을 풀 수 없을 때도 같다.' } : {}) }
-  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute || codeRoute || ticketRoute ? ['503'] : []), ...(ticketRoute ? ['413'] : []), ...(sse || dailyRoute || reportRoute || ticketRoute ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
+  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute || codeRoute || ticketRoute || focusRoute ? ['503'] : []), ...(ticketRoute ? ['413'] : []), ...(sse || dailyRoute || reportRoute || ticketRoute || focusRoute ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
   const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, ...(operationNotes[key] ? { description: operationNotes[key] } : {}), security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
   contract.push({ ...operation, ...(mentorForm ? { parameters: [] } : {}), public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })

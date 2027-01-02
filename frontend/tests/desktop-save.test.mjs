@@ -103,7 +103,7 @@ test('경력 문서: 저장 창을 취소하거나 저장에 실패하면 열람
   }
 })
 
-test('녹화본: 저장에 실패하면 두 집중 화면에 알리고, 다시 누르면 앞 안내를 지운다', async () => {
+test('녹화본: 저장에 실패하면 집중 화면에 알리고, 다시 누르면 앞 안내를 지운다', async () => {
   const { mediaState, saveRecording } = await load('store/mediaShare.js')
   on(main)
   Object.assign(mediaState, { lastRecording: new Blob(['x']), lastRecordingName: 'a.webm', error: '' })
@@ -115,10 +115,7 @@ test('녹화본: 저장에 실패하면 두 집중 화면에 알리고, 다시 �
   const { document } = globalThis
   delete globalThis.document
   try {
-    for (const view of ['views/focus/FocusView.vue', 'views/focus/CoFocusView.vue']) assert.ok((await render(view)).includes(FAILED), view)
-    // 같이 집중은 저장 실패만 보인다. 공유·녹화 오류는 웹과 휴대폰에서 전과 같다
-    mediaState.error = '공유 권한이 거부됐어요.'
-    assert.ok(!(await render('views/focus/CoFocusView.vue')).includes(mediaState.error))
+    assert.ok((await render('views/focus/FocusView.vue')).includes(FAILED))
   } finally { globalThis.document = document }
   for (const result of ['cancelled', 'completed']) {
     mediaState.error = FAILED

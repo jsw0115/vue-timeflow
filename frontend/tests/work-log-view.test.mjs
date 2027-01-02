@@ -161,7 +161,7 @@ test('저장은 읽은 version과 서버가 아는 필드만 보내고, 그 사�
   assert.equal(await saving, 'saved')
   const [, date, body] = t.sent('saveLog')[0]
   assert.equal(date, TODAY)
-  assert.deepEqual(body, { date: TODAY, startTime: '09:00', endTime: '', version: 1, shares: [], items: [{ id: 'i1', projectId: 'p1', projectName: 'A프로젝트', sub: '예약', title: '고친 제목', details: ['첫 줄', '둘째 줄'], status: 'doing', excluded: true }] })
+  assert.deepEqual(body, { date: TODAY, startTime: '09:00', version: 1, shares: [], items: [{ id: 'i1', projectId: 'p1', projectName: 'A프로젝트', sub: '예약', title: '고친 제목', details: ['첫 줄', '둘째 줄'], status: 'doing', excluded: true }] })
   assert.match(t.editor.draft.items[0].detail, /셋째 줄$/)
   assert.equal(t.editor.dirty, true)
   assert.equal(await t.editor.save(), 'saved')
@@ -868,7 +868,7 @@ test('화면: 다른 날을 보는 동안 지우지 못하면 띠 하나로 날�
     const banners = () => view.find('div').filter((el) => el.tone)
     assert.deepEqual(banners().map((el) => el.tone), ['danger'])
     assert.match(view.text(), /12월 17일.*업무일지.*삭제하지 못했어요/)
-    view.find('button')[0].on.click()
+    view.find('button').find((el) => el.on.click).on.click()
     await wait()
     assert.deepEqual([editor.date, banners().length, editor.removeError, focused], [TODAY, 0, CANNOT, 1])
     view.app.unmount()
@@ -947,6 +947,18 @@ test('지우는 중에 나가려 했는데 지워지면 사라질 글이 없어 
   assert.deepEqual([await t.leaving, t.asked.length, t.db.has(TODAY)], [true, 1, false])
 })
 
+test('일일 보고 단추는 저장한 적 없는 날에도 있고, 적은 작업이 없으면 까닭과 함께 막는다. 글은 적고 있는 내용으로 만든다', async () => {
+  const t = await opened()
+  const button = async () => (await render('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value }))
+    .match(/<button[^>]*worklog-daily-open[^>]*>[\s\S]*?<\/button>/)[0]
+  assert.match(await button(), /aria-disabled="true"[\s\S]*적은 작업이 없어요/)
+  const id = t.editor.addItem()
+  assert.match(await button(), /aria-disabled="true"/, '제목을 적기 전에는 만들 글이 없다')
+  Object.assign(t.editor.draft.items.find((row) => row.id === id), { projectId: 'p1', title: ' 새 화면 ', detail: '세부\n\n' })
+  assert.doesNotMatch(await button(), /aria-disabled/)
+  assert.deepEqual(t.editor.current.items.map((row) => [row.projectName, row.title, row.details]), [['A프로젝트', '새 화면', ['세부']]])
+})
+
 // 앱인지는 모듈을 불러올 때 정해져 불러오는 서버를 새로 띄운다. 파일 끝에 둔다
 test('항목을 더하면 웹은 새 항목의 프로젝트 칸에, 앱은 고르는 창이 저절로 열리지 않게 새 항목 묶음에 초점을 둔다', async () => {
   for (const app of [false, true]) {
@@ -981,4 +993,54 @@ test('지우는 중에 화면이 버려지면 떠나기를 기다리던 것은 �
   assert.equal(await leaving, true)
   assert.equal(t.asked.length, 1, '지우기 확인뿐이다')
   await removing
+})
+
+test('가져오기로 버리기를 고르면 초안을 저장된 내용으로 되돌린다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '적던 글'
+  assert.equal(t.editor.dirty, true)
+  t.editor.discard()
+  assert.deepEqual([t.editor.dirty, t.editor.base.version], [false, 1])
+})
+
+test('가져오기 화면의 날짜 링크로 돌아오면 그 날을 연다', async () => {
+  const { session } = await load('features/auth/session.js')
+  const reply = (status, data) => ({ ok: status < 400, status, json: async () => ({ success: status < 400, data }) })
+  const originalFetch = globalThis.fetch
+  let editor
+  globalThis.fetch = async (url) => (String(url).includes('/api/work/days')
+    ? reply(200, { logs: [], leaves: [], holidays: [], holidayYears: [2026, 2027] })
+    : reply(200, { items: [], total: 0, value: {}, version: 1 }))
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  Object.assign(session, { accessToken: 'a', refreshToken: 'r', userId: 'u1' })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
+  await router.push('/work/log?mode=import')
+  const stubs = {
+    TbBanner: { render: () => null }, TbButton: { render: () => null },
+    WorkLogDay: { props: ['log', 'projects'], setup: (props) => { editor = props.log; return () => null } },
+    WorkLogImport: { render: () => null }, WorkLogCalendar: { render: () => null }, ListLoadState: { render: () => null }, TbStateView: { render: () => null }, RouterLink: { render: () => null },
+  }
+  const wait = async () => { for (let i = 0; i < 5; i++) await settle() }
+  try {
+    const view = await drawn('views/work/WorkLogView.vue', {}, stubs, [router])
+    await wait()
+    await router.push(`/work/log?date=${OTHER}`)
+    await wait()
+    assert.equal(editor?.date, OTHER)
+    view.app.unmount()
+  } finally {
+    session.userId = null
+    globalThis.fetch = originalFetch
+    delete globalThis.window
+  }
+})
+
+test('409 비교 중에 가져오기로 버리면 충돌을 지우고 최신 내용을 채운다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '내 제목'
+  t.db.set(TODAY, { ...record(), version: 2, items: [{ ...record().items[0], title: '남의 제목' }] })
+  assert.equal(await t.editor.save(), 'failed')
+  assert.ok(t.editor.conflict)
+  t.editor.discard()
+  assert.deepEqual([t.editor.conflict, t.editor.base.version, t.editor.draft.items[0].title, t.editor.dirty, t.editor.saving.state.status], [null, 2, '남의 제목', false, 'idle'])
 })

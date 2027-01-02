@@ -5,8 +5,8 @@ import { reactive, watch } from 'vue'
 import { LEGACY_PATHS, MAX_FAVORITES, NOT_PINNABLE, cleanFavorites, moveFavorite, pinnableItems, toggleFavorite } from '../features/nav/favorites.mjs'
 import { LOCAL_KEYS, readLocalJson, writeLocalJson } from './startLocal.js'
 
-// /events/dday는 D-Day 화면의 표 보기가 됐다. 고정해 둔 사용자는 /dday로 옮긴다
-const ALIASES = { ...LEGACY_PATHS, '/events/dday': '/dday' }
+// /events/dday는 D-Day 화면의 표 보기, /focus/together는 집중 화면의 카드가 됐다. 고정해 둔 사용자는 그 화면으로 옮긴다
+const ALIASES = { ...LEGACY_PATHS, '/events/dday': '/dday', '/focus/together': '/focus' }
 let groupsGiven = []
 let pinnable = []
 let keepable = []

@@ -2,13 +2,10 @@ import { reactive } from 'vue'
 import { SAVE_FAILED, saveBlob } from '../features/attachments/saveBlob.mjs'
 
 /**
- * 화면 공유 / 캠 공유 / 녹화를 담당하는 공용 상태.
+ * 화면·캠 미리 보기와 녹화를 담당하는 공용 상태.
  * 실제 브라우저 API(getDisplayMedia·getUserMedia·MediaRecorder)를 사용하므로
  * 사용자가 브라우저 권한 창에서 동의해야만 스트림이 시작된다.
- *
- * 주의: 여기서 만드는 스트림은 "내 화면/캠의 로컬 미리보기 + 로컬 녹화"까지다.
- * 다른 참가자에게 실시간 전송하려면 시그널링 서버(WebSocket) + WebRTC PeerConnection이 필요하며,
- * 그 부분은 아직 백엔드가 없어 참가자 타일은 대기 상태로 표시한다.
+ * 스트림과 녹화본은 이 기기 안에서만 쓰고 어디로도 보내지 않는다.
  */
 export const mediaState = reactive({
   consented: false,

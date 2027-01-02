@@ -1,9 +1,11 @@
 <script setup>
-// 집중 타이머 세 가지(포모도로·카운트다운·스톱워치)를 실제 기록 API로 서버 시각에 맞춰 돌리고(PR-09 2단계), 화면 공유·녹화를 제공한다.
+// 집중 타이머 세 가지(포모도로·카운트다운·스톱워치)를 실제 기록 API로 서버 시각에 맞춰 돌리고(PR-09 2단계), 같이 하기 카드와 이 기기에서만 하는 화면·캠 녹화를 둔다.
 import { tr } from '../../store/locale'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import ShareConsentModal from '../../components/ShareConsentModal.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import FocusTogether from '../../components/focus/FocusTogether.vue'
 import { session } from '../../features/auth/session.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { useRecording } from '../../features/recording/useRecording.js'
@@ -42,10 +44,17 @@ watch(serverNow, (at) => {
   finish(end)
 })
 
+const start = () => startTimer(title.value.trim() || tr('집중 시간'), { mode: mode.value, targetMinutes: plannedMinutes.value ?? undefined })
 function onStart() {
-  if (inputError.value) return
-  startTimer(title.value.trim() || tr('집중 시간'), { mode: mode.value, targetMinutes: plannedMinutes.value ?? undefined })
+  if (!inputError.value) start()
 }
+// 같이 하기: 진행 중 기록이 있으면 그것을, 없으면 지금 고른 타이머를 시작해 붙인다(DEC-267)
+const ensureTimer = async () => active.value ?? start()
+// 기록을 읽는 중이거나 처리 중이면 startTimer가 아무것도 하지 않으므로 시작 버튼과 같이 막는다
+const joinBlock = computed(() => inputError.value || (!active.value && (!loaded.value || busy.value) ? '서버 확인 중' : ''))
+// /focus/together는 같은 화면이라 처음 열 때, 경로가 바뀔 때, 로그인 복원으로 카드가 늦게 생길 때 모두 카드로 간다
+const route = useRoute(), together = ref(null)
+watch([() => route.path, together], () => { if (route.path === '/focus/together') together.value?.focusTitle() }, { flush: 'post' })
 // 확인 창이 열린 사이 타이머가 끝나거나 다른 기기에서 바뀔 수 있어, 묻기 전의 타이머와 같을 때만 끝내거나 취소한다
 async function onFinish() {
   const id = active.value?.id
@@ -75,7 +84,7 @@ const showConsent = ref(false)
 const videoEl = ref(null)
 const recordingAllowed = ref(false)
 
-// 공유가 시작되면 로컬 미리보기 <video>에 스트림을 연결한다
+// 미리 보기가 시작되면 로컬 <video>에 스트림을 연결한다
 watch(
   () => mediaState.sharing,
   async (sharing) => {
@@ -131,6 +140,7 @@ onBeforeUnmount(() => stopShare())
       <p>{{ tr('OS 방해 금지 제어는 지원하지 않습니다. 필요한 경우 기기 설정에서 직접 켜주세요.') }}</p>
     </div>
     <div>
+      <FocusTogether v-if="session.userId" ref="together" :active="active" :saved="saved" :ensure-timer="ensureTimer" :input-error="joinBlock" />
       <h3>{{ tr('오늘 집중 기록') }}</h3>
       <p>{{ tr('타이머로 잰 시간은 일시정지를 빼고 계정에 실제 기록으로 저장돼요. 통계의 실제 기록 시간과 집중 시간에 함께 들어가요.') }}</p>
       <template v-if="session.userId && loaded">
@@ -141,12 +151,12 @@ onBeforeUnmount(() => stopShare())
 
       <section class="card" style="margin-top: 20px">
         <div class="head">
-          <div><h3>{{ tr('화면 공유·녹화') }}</h3><p>{{ tr('동의하면 내 화면이나 캠을 세션에 올릴 수 있어요') }}</p></div>
-          <span class="badge" :class="{ ok: mediaState.sharing }">{{ mediaState.sharing ? tr('공유 중') : tr('대기') }}</span>
+          <div><h3>{{ tr('내 화면 녹화') }}</h3><p>{{ tr('이 기기에서만 미리 보고 녹화해요. 다른 사람에게는 보이지 않아요.') }}</p></div>
+          <span class="badge" :class="{ ok: mediaState.sharing }">{{ mediaState.sharing ? tr('미리 보는 중') : tr('대기') }}</span>
         </div>
 
         <div v-if="!mediaState.sharing" style="margin-top: 12px">
-          <button class="primary" @click="showConsent = true">{{ tr('화면 공유 시작') }}</button>
+          <button class="primary" @click="showConsent = true">{{ tr('화면 미리 보기 시작') }}</button>
         </div>
 
         <div v-else style="margin-top: 12px">
@@ -159,9 +169,9 @@ onBeforeUnmount(() => stopShare())
           <div class="form-row" style="margin-top: 10px">
             <button v-if="recordingAllowed && !mediaState.recording" class="review" style="margin: 0; flex: 1" @click="startRecording">{{ tr('녹화 시작') }}</button>
             <button v-else-if="mediaState.recording" class="review" style="margin: 0; flex: 1" @click="stopRecording">{{ tr('녹화 중지') }}</button>
-            <button class="review" style="margin: 0; flex: 1" @click="stopShare">{{ tr('공유 종료') }}</button>
+            <button class="review" style="margin: 0; flex: 1" @click="stopShare">{{ tr('미리 보기 끝내기') }}</button>
           </div>
-          <p v-if="!recordingAllowed" class="form-note" style="margin-top: 8px">{{ tr('녹화는 동의하지 않아 꺼져 있어요. 다시 공유를 시작하면 선택할 수 있어요.') }}</p>
+          <p v-if="!recordingAllowed" class="form-note" style="margin-top: 8px">{{ tr('녹화는 동의하지 않아 꺼져 있어요. 미리 보기를 다시 시작하면 선택할 수 있어요.') }}</p>
           <button v-if="mediaState.lastRecording" type="button" class="review" style="margin-top: 10px" @click="saveRecording">{{ tr('녹화본 내려받기') }}</button>
         </div>
         <p v-if="mediaState.error" class="form-error">{{ tr(mediaState.error) }}</p>
@@ -173,6 +183,8 @@ onBeforeUnmount(() => stopShare())
 </template>
 
 <style scoped>
+/* 오른쪽 열에 카드가 쌓여 길어지므로 타이머를 세로 가운데가 아니라 위에 맞춘다(설계 6 배치) */
+.focus { align-items: start; }
 .timer { text-align: center; min-width: 0; }
 .timer .pill { margin-bottom: var(--space-xxl); }
 .orb-actions { justify-content: center; margin-top: var(--space-xl); }
