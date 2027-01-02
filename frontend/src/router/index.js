@@ -21,7 +21,6 @@ import PlannerYearlyView from '../views/planner/PlannerYearlyView.vue'
 import PlannerTemplatesView from '../views/planner/PlannerTemplatesView.vue'
 import ProjectCanvasView from '../views/planner/ProjectCanvasView.vue'
 import FocusView from '../views/focus/FocusView.vue'
-import CoFocusView from '../views/focus/CoFocusView.vue'
 
 // 기록
 import EventListView from '../views/events/EventListView.vue'
@@ -137,7 +136,6 @@ export const navGroups = [
       { path: '/planner/templates', name: '템플릿 관리', icon: '▧', component: PlannerTemplatesView, title: '자주 쓰는 하루를 저장해요' },
       { path: '/planner/canvas', name: '프로젝트 캔버스', icon: '▨', component: ProjectCanvasView, title: '프로젝트를 보드로 관리해요' },
       { path: '/focus', name: '집중 모드', icon: '◉', component: FocusView, title: '지금 이 순간에 몰입해요' },
-      { path: '/focus/together', name: '같이 집중', icon: '◎', component: CoFocusView, title: '함께라서 더 잘 되는 집중' },
     ],
   },
   {
@@ -240,6 +238,8 @@ export const routes = [
   })),
   // 옛 표 화면 주소는 D-Day 화면의 표 보기로 간다. 쿼리는 그대로 넘긴다
   { path: '/events/dday', redirect: to => ({ path: '/dday', query: { ...to.query, view: 'table' } }) },
+  // 같이 집중은 집중 화면 안의 카드다. 메뉴 없이 같은 화면을 열고 카드로 간다(DEC-269)
+  { path: '/focus/together', component: FocusView, meta: { label: '같이 집중', title: '함께라서 더 잘 되는 집중' } },
   {
     path: '/dday/:id',
     name: 'D-Day 상세',

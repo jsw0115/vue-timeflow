@@ -207,9 +207,9 @@ test('남은 화면(PR-32 16단계): 라우터의 모든 화면이 옮긴 목록
   assert.ok(paths.length > 80, String(paths.length))
   assert.deepEqual(paths.filter((path) => documentLang('en', path.replace(/:[a-z]+\??/gi, '1')) !== 'en'), [])
   const pick = /(?:\b(?:label|title|meta|kind|text|conflict|invalid|notFound|memo|task)\s*:\s*|error = |notice\.value = |return |throw new Error\(|fail\(|\? '' : |\? | : )'([^'\n]*[가-힣][^'\n]*)'/g
-  // 시연 대화·같이 집중의 사람 이름과 방 이름은 한국어 그대로 둔다
-  const demo = new Set(['지수', '서연', '민준', '목요일 회고 모임', '박민준', '이서연', '나'])
-  const files = ['features/recording/timer.mjs', 'store/mediaShare.js', 'features/chat/api/chatApi.js', 'features/chat/api/demoChatApi.js', 'features/chat/model/chatStore.js', 'store/migration.js', 'components/OutboxPanel.vue', 'views/focus/CoFocusView.vue', 'components/patterns/PatternChat.vue', 'components/patterns/PatternKanban.vue', 'features/career/portfolioLinks.mjs']
+  // 시연 대화의 사람 이름과 방 이름은 한국어 그대로 둔다
+  const demo = new Set(['지수', '서연', '민준', '목요일 회고 모임', '나'])
+  const files = ['features/recording/timer.mjs', 'store/mediaShare.js', 'features/chat/api/chatApi.js', 'features/chat/api/demoChatApi.js', 'features/chat/model/chatStore.js', 'store/migration.js', 'components/OutboxPanel.vue', 'components/patterns/PatternChat.vue', 'components/patterns/PatternKanban.vue', 'features/career/portfolioLinks.mjs']
   for (const file of files) {
     const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8').split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*|<!--)/.test(line)).join('\n').replace(/\btr\('(?:\\'|[^'])*'/g, '')
     const shown = [...new Set([...source.matchAll(pick)].map((m) => m[1]))].filter((ko) => !demo.has(ko))

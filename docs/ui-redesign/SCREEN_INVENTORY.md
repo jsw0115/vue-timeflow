@@ -86,7 +86,7 @@
 | `/planner/templates` | 템플릿 관리 | `views/planner/PlannerTemplatesView.vue` | 하루 템플릿 저장·적용 | 서버 | |
 | `/planner/canvas` | 프로젝트 캔버스 | `views/planner/ProjectCanvasView.vue` | 칸반 | 로컬 | |
 | `/focus` | 집중 모드 | `views/focus/FocusView.vue` | 포모도로·카운트다운·스톱워치 | 서버 | |
-| `/focus/together` | 같이 집중 | `views/focus/CoFocusView.vue` | 방 목록 예시 | 시연 | 준비 중 |
+| `/focus/together` | 같이 집중 | `views/focus/FocusView.vue`의 `components/focus/FocusTogether.vue` 카드 | 서버(참여는 Redis, 시간은 실제 기록) | 서버 | 메뉴 없음, 집중 화면의 카드로 이동(DEC-269) |
 
 ### 업무·프로젝트
 

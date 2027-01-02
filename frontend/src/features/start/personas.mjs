@@ -24,7 +24,6 @@ export const cleanPersona = (id) => (personaOf(id) ? id : null)
  * 여기 있는 경로는 메뉴·검색에 나오지 않고 URL로만 열린다. 시연이 끝나면 여기서 지운다.
  */
 export const MENU_STATUS = {
-  '/focus/together': 'demo',
   '/insight': 'offline',
   '/sync': 'offline',
 }
