@@ -303,7 +303,7 @@ const custom = {
 }
 // 문의 접수·내 문의 목록의 항목. 답변 상태(status·reply·answeredAt)는 답한 뒤에만 있다
 const ticketProgress = { stage: { type: 'string', enum: ['', 'REPRODUCED', 'FIXING', 'RELEASED', 'REVIEWING', 'PLANNED', 'APPLIED'], description: '운영자가 적은 처리 단계. 없으면 빠지거나 빈 글자다.' }, answeredAt: { type: 'string', format: 'date-time', description: '답변 완료가 된 때. 답변 완료가 아니거나 시각을 남기기 전에 답한 문의에는 없다.' } }
-schemas.SupportTicket = { ...schemas.TICKETResponse, properties: { ...schemas.TICKETResponse.properties, ...ticketProgress, screenshotCount: { ...integer(0, 3), description: '아직 볼 수 있는 스크린샷 장수. 지웠거나 만료된 것은 빠진다.' } } }
+schemas.SupportTicket = { ...schemas.TICKETResponse, additionalProperties: false, properties: { ...schemas.TICKETResponse.properties, status: choice('OPEN', 'IN_PROGRESS', 'ANSWERED', 'HOLD'), reply: string(20000), ...ticketProgress, screenshotCount: { ...integer(0, 3), description: '아직 볼 수 있는 스크린샷 장수. 지웠거나 만료된 것은 빠진다.' } } }
 // 관리자가 보는 문의. 그림 내용은 싣지 않고 파일 경로로 하나씩 받는다
 schemas.AdminTicket = { ...schemas.TICKETResponse, properties: { ...schemas.TICKETResponse.properties, ...ticketProgress, ownerId: string(36),
   severity: { type: 'string', enum: ['', 'BLOCKER', 'ERROR', 'ANNOYANCE', 'TEXT'] }, duplicateOf: { ...string(26), description: '대표 문의 ID. 묶이지 않았거나 대표가 없어졌으면 빈 글자다.' }, ref: string(12), duplicateCount: { ...integer(0), description: '이 문의에 묶인 문의 수.' },

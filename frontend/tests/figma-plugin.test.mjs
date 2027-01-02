@@ -3,6 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 const code = readFileSync(new URL('../../docs/design/figma/plugin/code.js', import.meta.url), 'utf8')
 const data = name => JSON.parse(code.match(new RegExp(`^const ${name} = (.*);$`, 'm'))[1])
@@ -161,4 +163,8 @@ test('화면 명세의 토큰·아이콘·조각 이름이 모두 있다(그리�
     else if (known[key]) assert.ok(known[key](value), `${key}: ${value}`)
   }
   walk(SCREENS)
+})
+
+test('목업 데이터가 지금 토큰·메뉴로 만든 것과 같다', () => {
+  execFileSync(process.execPath, [fileURLToPath(new URL('../../docs/design/figma/generate-figma-data.mjs', import.meta.url)), '--check'], { stdio: 'pipe' })
 })
