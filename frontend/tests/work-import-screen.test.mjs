@@ -211,3 +211,39 @@ test('날짜 역행 모두 선택은 역행한 날을 모두 고른다', async (
   t.s.selectBackwards()
   assert.deepEqual(t.s.rows.value.map((row) => row.on), [true, true, true])
 })
+
+test('겹친 날 모두 합치기는 아직 고르지 않은 날만 합치고, 정한 날과 선택 해제한 날은 둔다', async () => {
+  const dates = ['2027-03-15', '2027-03-16', '2027-03-17', '2027-03-18']
+  const t = setup({ logs: dates.map((date) => log(date, ['설계'])) })
+  await t.paste(dates.map((date) => `${date}\n[A프로젝트]\n- 설계\n . 새 줄\n`).join('') + '2027-03-25\n[A프로젝트]\n- 미래\n')
+  // 세부 줄이 늘어난 날은 처음부터 합치기라, 제목 줄을 바꿔 '다름'으로 만든다
+  for (const date of dates) t.db.get(date).items[0].status = 'planned'
+  await t.s.reload()
+  const row = (date) => t.s.rows.value.find((one) => one.date === date)
+  assert.equal(row('2027-03-18').choice, null)
+  t.s.setChoice('2027-03-15', 'keep')
+  t.s.setChoice('2027-03-16', 'replace')
+  t.s.setSelected('2027-03-17', false)
+  t.s.mergeAll()
+  assert.deepEqual(dates.map((date) => [row(date).choice, row(date).on]), [['keep', false], ['replace', true], [null, false], ['merge', true]])
+  assert.equal(row('2027-03-25').on, false)
+})
+
+test('날짜 역행 모두 선택은 같은 날과 기존 것 두기로 정한 날을 건드리지 않는다', async () => {
+  const t = setup({ logs: [log('2027-03-16', ['점검']), log('2027-03-15', ['설계'])] })
+  await t.paste('2027-03-18\n[A프로젝트]\n- 최신\n2027-03-16\n[A프로젝트]\n- 점검\n2027-03-15\n[A프로젝트]\n- 다른 일\n2027-03-12\n[A프로젝트]\n- 새 날\n')
+  const row = (date) => t.s.rows.value.find((one) => one.date === date)
+  assert.equal(row('2027-03-16').merged.kind, 'same')
+  t.s.setChoice('2027-03-15', 'keep')
+  t.s.selectBackwards()
+  assert.deepEqual(['2027-03-16', '2027-03-15', '2027-03-12'].map((date) => [row(date).on, row(date).choice === 'keep']), [[false, true], [false, true], [true, false]])
+})
+
+test('409 뒤 다시 읽는 동안 계정이 바뀌면 바뀌었다고 알리지 않는다', async () => {
+  const t = setup()
+  await t.paste(TEXT)
+  t.fails.importLogs = fail(409)
+  Object.defineProperty(t.fails, 'lastImport', { configurable: true, get: () => { t.who.value = 'other'; return undefined } })
+  await t.s.run()
+  assert.equal(t.changed, 0)
+})

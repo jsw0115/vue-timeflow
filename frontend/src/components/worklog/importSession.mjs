@@ -213,11 +213,12 @@ export function createImportSession({ client, owner, today, projects, projectsRe
   const setChoice = (date, choice) => pick(date, { choice, selected: true })
   const select = (row, on) => pick(row.date, { selected: on, ...(on && row.choice === 'keep' ? { choice: 'merge' } : {}) })
   const setSelected = (date, on) => select(rows.value.find((one) => one.date === date), on)
+  // 아직 고르지 않은 날만 정한다. 두기·바꾸기로 정했거나 선택을 푼 날은 둔다
   function mergeAll() {
-    for (const row of rows.value.filter((one) => one.existing && one.merged.kind !== 'same' && !one.empty && !one.merged.over.merge)) setChoice(row.date, 'merge')
+    for (const row of rows.value.filter((one) => one.on && one.choice === null && !one.merged.over.merge)) setChoice(row.date, 'merge')
   }
   function selectBackwards() {
-    for (const row of rows.value.filter((one) => one.day.backwards && !one.blocked)) select(row, true)
+    for (const row of rows.value.filter((one) => one.day.backwards && !one.blocked && one.merged.kind !== 'same' && state.picks[one.date]?.choice !== 'keep')) select(row, true)
   }
 
   /** 확인을 받고 새 프로젝트를 만든 뒤 보낼 요청을 한 번 만든다. */
@@ -263,6 +264,7 @@ export function createImportSession({ client, owner, today, projects, projectsRe
       if (status === 409 || status === 404) {
         state.error = status === 404 ? MESSAGES.alreadySent : unsure ? MESSAGES.maybeSaved : MESSAGES.conflict
         await reread()
+        if (who !== owner()) return
         changed()
       } else state.error = error.message
       state.busy = ''
@@ -281,9 +283,11 @@ export function createImportSession({ client, owner, today, projects, projectsRe
   /** 결과를 모르는 요청을 버리고 기존 일지와 다시 견준다. */
   async function compareAgain() {
     if (state.busy || !attempt) return
+    const who = owner()
     attempt = null
     Object.assign(state, { uncertain: false, error: MESSAGES.maybeSaved, busy: 'read' })
     await reread()
+    if (who !== owner()) return
     changed()
     state.busy = ''
   }
@@ -312,6 +316,7 @@ export function createImportSession({ client, owner, today, projects, projectsRe
       }
     }
     await reread()
+    if (who !== owner()) return
     changed()
     state.busy = ''
   }

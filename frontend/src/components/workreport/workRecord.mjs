@@ -108,6 +108,7 @@ export async function resetTemplate(template, { read, remove, blank, confirm, tr
       description: tr('다른 곳에서 양식을 먼저 바꿨어요. 되돌리면 그 양식을 지워요.'),
       confirmLabel: tr('되돌리기'),
     }))) throw new Error('declined')
+    if (left()) throw new Error('left')
     refused = false
     return latest ? reset(latest.version) : null // null이면 다른 곳에서 이미 되돌렸다
   }

@@ -95,7 +95,7 @@ export function renderDaily({ template, name, log, day }) {
   // 예정은 따로 모은다. 한 번에 모으면 제목이 같은 한 일과 합쳐진다
   const done = collectTasks([{ ...log, items }])
   const planned = collectTasks([{ ...log, items: items.filter((item) => item.status === 'planned').map((item) => ({ ...item, status: 'done' })) }])
-  const names = new Map(items.map((item) => [item.projectId, item.projectName]))
+  const names = new Map((log.items ?? []).map((item) => [item.projectId, item.projectName]))
   const text = fill(shape.body, {
     날짜: log.date.split('-').join('.'),
     이름: name ?? '',

@@ -422,3 +422,8 @@ test('일일 보고를 다시 가져오면 프로젝트·하위·제목·세부�
 test('고친 일일 양식을 쓴다', () => {
   assert.equal(daily([work({ title: '가' })], { template: { ...DAILY_TEMPLATE, body: '{이름} {작업}', project: '', item: '* {작업}' } }).text, '홍길동 * 가')
 })
+
+test('일일 보고의 공수 줄은 제목을 아직 적지 않은 프로젝트도 이름으로 적는다', () => {
+  const { text } = daily([work({ title: '설계' }), work({ projectId: 'p-B', projectName: 'B프로젝트', title: '' })], { shares: [{ projectId: 'p-A', md: 0.5 }, { projectId: 'p-B', md: 0.5 }] })
+  assert.match(text, /공수 : A프로젝트 0\.5, B프로젝트 0\.5/)
+})

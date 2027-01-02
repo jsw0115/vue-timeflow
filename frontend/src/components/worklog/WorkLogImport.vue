@@ -96,7 +96,7 @@ const filterOptions = computed(() => [['check', '확인 필요'], ['new', '새 �
 const shown = computed(() => rows.value.filter(FILTERS[filterValue.value]))
 const counts = computed(() => tr('새 날 {a} · 늘어남 {b} · 다름 {c} · 같음 {d}', Object.fromEntries(['new', 'added', 'different', 'same'].map((kind, at) => ['abcd'[at], rows.value.filter((row) => row.merged.kind === kind).length]))))
 const backwards = computed(() => rows.value.some((row) => row.day.backwards && !row.blocked))
-const overlaps = computed(() => rows.value.some((row) => row.existing && row.merged.kind !== 'same'))
+const overlaps = computed(() => rows.value.some((row) => row.on && row.choice === null && !row.merged.over.merge))
 const secretCount = computed(() => rows.value.reduce((all, row) => all + row.built.secretCount, 0))
 // '바꾸기'를 고른 날에 기존에서 사라지는 줄
 const lostLines = computed(() => writing.value.filter((row) => row.existing && row.choice === 'replace').flatMap((row) => [

@@ -1034,3 +1034,13 @@ test('가져오기 화면의 날짜 링크로 돌아오면 그 날을 연다', a
     delete globalThis.window
   }
 })
+
+test('409 비교 중에 가져오기로 버리면 충돌을 지우고 최신 내용을 채운다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '내 제목'
+  t.db.set(TODAY, { ...record(), version: 2, items: [{ ...record().items[0], title: '남의 제목' }] })
+  assert.equal(await t.editor.save(), 'failed')
+  assert.ok(t.editor.conflict)
+  t.editor.discard()
+  assert.deepEqual([t.editor.conflict, t.editor.base.version, t.editor.draft.items[0].title, t.editor.dirty, t.editor.saving.state.status], [null, 2, '남의 제목', false, 'idle'])
+})

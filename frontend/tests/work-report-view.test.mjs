@@ -804,3 +804,16 @@ test('고치던 일일 양식이 있는 채로 계정이 바뀌면 보관하지 
   }
   session.userId = 'user-1'; sessionNotice.lostDraft = false
 })
+
+test('양식 되돌리기의 둘째 확인 중에 화면을 떠나면 지우지 않는다', async () => {
+  const { resetTemplate } = await load('components/workreport/workRecord.mjs')
+  let gone = false, asked = 0, removed = 0
+  const template = { state: { record: { version: 1 }, dirty: false }, submit: async (send) => { try { await send(1); return true } catch { return false } }, open() {} }
+  await resetTemplate(template, {
+    read: async () => ({ version: 2 }),
+    remove: async () => { removed++; throw Object.assign(new Error(), { status: 409 }) },
+    blank: {}, tr: (value) => value, moved: () => false, left: () => gone,
+    confirm: async () => { if (++asked === 2) gone = true; return true },
+  })
+  assert.deepEqual([asked, removed], [2, 1])
+})
