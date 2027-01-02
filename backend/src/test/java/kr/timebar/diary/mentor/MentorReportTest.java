@@ -130,7 +130,26 @@ class MentorReportTest {
         assertEquals(Map.of("userId", mentor.getId(), "nickname", "선배닉"), rows.get(1).get("author"));
         assertEquals(false, rows.get(1).get("anonymous"));
         assertEquals("답글", rows.get(1).get("body"));
-        assertEquals(Set.of("id", "targetKind", "targetId", "reason", "title", "body", "anonymous", "authorChecked", "purged", "author", "createdAt"), rows.get(2).keySet());
+        assertEquals(Set.of("id", "targetKind", "targetId", "reason", "title", "body", "anonymous", "authorChecked", "purged", "author", "createdAt", "reportedTitle", "reportedBody"), rows.get(2).keySet());
+    }
+
+    /** 신고를 받은 때의 글은 처리를 마칠 때까지만 남는다. 답글의 질문 제목은 남의 글이라 남기지 않는다. */
+    @Test void reportKeepsTheWordingOfReportTimeUntilItIsClosed() throws Exception {
+        String question = ask(asker, false), answer = reply(mentor, question, "ANSWER");
+        publish(mentor);
+        String onPost = report(other, "POST", question), onReply = report(other, "REPLY", answer), onProfile = report(other, "PROFILE", mentor.getId());
+        content.update(asker.getId(), question, Map.of("title", "고친 제목", "body", "고친 본문", "topic", "면접", "jobGroup", "개발", "version", 1));
+        content.deleteReply(mentor.getId(), answer);
+
+        as(ops);
+        var rows = rows();
+        assertEquals(List.of("고친 제목", "고친 본문", "제목", "본문"), List.of(rows.get(0).get("title"), rows.get(0).get("body"), rows.get(0).get("reportedTitle"), rows.get(0).get("reportedBody")));
+        assertEquals("답글", rows.get(1).get("reportedBody"));
+        assertNull(rows.get(1).get("reportedTitle"));
+        assertNull(rows.get(2).get("reportedBody"));
+
+        for (String report : List.of(onPost, onReply, onProfile)) assertEquals(200, handle(report, "IGNORE").status());
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_report WHERE status = 'DONE' AND reported_title IS NULL AND reported_body IS NULL", Integer.class));
     }
 
     @Test void authorCheckIsAuditedWithoutAuthorId() throws Exception {

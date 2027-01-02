@@ -7,13 +7,16 @@ export const isUserReport = (report) => Boolean(report?.targetUserId)
 export const isPostReport = (report) => !isChatReport(report) && !isUserReport(report)
 /** 신고된 사람의 계정 번호 */
 export const reportedUser = (report) => report?.senderId ?? report?.targetUserId ?? report?.authorId ?? ''
+/** 신고 시점의 글이 지금 글과 다른가. 답글·댓글 신고에는 제목이 없고, 처리를 마친 신고에는 둘 다 없다. */
+export const wordingChanged = (report, title, body) => report?.reportedBody != null
+  && (report.reportedBody !== body || (report.reportedTitle != null && report.reportedTitle !== title))
 export const isPending = (report) => !report?.decision
 export const decisionLabel = (report) => DECISIONS[report?.decision] ?? '처리 대기'
 
 /** request는 apiRequest처럼 성공 응답의 data를 돌려주고 실패하면 status를 담아 던진다. */
 export function createModerationClient({ request }) {
   return {
-    /** 모든 신고(ownerId=신고자). 조회 시점 글 내용(postBody, 지워졌으면 null)과 커뮤니티 이름이 붙어 온다. */
+    /** 모든 신고(ownerId=신고자). 지금 글(postTitle·postBody, 지워졌으면 null)과 처리 전 신고의 신고 시점 글(reportedTitle·reportedBody), 커뮤니티 이름이 온다. */
     all: () => request('/api/admin/moderation'),
     decide: (report, action) => request(`/api/admin/moderation/${encodeURIComponent(report.id)}`, {
       method: 'PUT', body: JSON.stringify({ userId: report.ownerId, version: report.version, action }),

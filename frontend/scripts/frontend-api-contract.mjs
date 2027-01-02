@@ -354,9 +354,10 @@ const mentorPending = object({
 const mentorRow = object({ userId: string(36), nickname: string(80), company: string(80), expiresAt: instant, reportCount: { ...integer(0), description: '이름이 보이는 글·답글·프로필이 받은 신고 수(상태와 상관없이). 익명 글은 세지 않는다.' }, withdrawing: boolean }, ['userId', 'nickname', 'company', 'expiresAt', 'reportCount', 'withdrawing'])
 const mentorReport = object({
   id: string(26), targetKind: choice('POST', 'REPLY', 'PROFILE'), targetId: string(36), reason: choice('광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설'),
-  title: string(100), body: { type: ['string', 'null'], description: '대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열.' }, anonymous: boolean, authorChecked: boolean, purged: { ...boolean, description: '자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·WARN·REVOKE를 할 수 없다.' },
+  title: string(100), body: { type: ['string', 'null'], description: '대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열.' }, reportedTitle: { type: ['string', 'null'], description: '신고를 받은 때의 제목. 글(POST) 신고에만 있다.' }, reportedBody: { type: ['string', 'null'], description: '신고를 받은 때의 본문. 프로필 신고에는 없다. 처리를 마치거나 작성자의 자료를 지울 때 비운다.' },
+  anonymous: boolean, authorChecked: boolean, purged: { ...boolean, description: '자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·WARN·REVOKE를 할 수 없다.' },
   author: { ...object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']), description: '익명이 아닐 때만 있다.' }, createdAt: instant
-}, ['id', 'targetKind', 'targetId', 'reason', 'body', 'anonymous', 'authorChecked', 'purged', 'createdAt'])
+}, ['id', 'targetKind', 'targetId', 'reason', 'body', 'reportedTitle', 'reportedBody', 'anonymous', 'authorChecked', 'purged', 'createdAt'])
 const mentorProfile = object({
   ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING', 'HIDDEN'),
   badge: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt'])

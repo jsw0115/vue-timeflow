@@ -279,8 +279,8 @@ public class AdminService {
     }
     public void audit(String action, String target, Map<String,Object> detail) { store.create(FeatureStore.SYSTEM, FeatureType.AUDIT, Map.of("action", action, "target", target, "actor", CurrentUser.id(), "detail", detail)); }
     /**
-     * 신고 목록. 관리자는 커뮤니티 회원이 아니라 글을 따로 볼 수 없으므로, 조회 시점의 글 내용(postBody)과 커뮤니티 이름(communityTitle)을 붙인다.
-     * 신고 기록에 글을 복사하지 않는다. 글이 지워졌으면 postBody는 null이다(PR-10 7-7).
+     * 신고 목록. 관리자는 커뮤니티 회원이 아니라 글을 따로 볼 수 없으므로, 지금의 글(postTitle·postBody)과 커뮤니티 이름(communityTitle)을 붙인다.
+     * 신고를 받은 때의 글(reportedTitle·reportedBody)은 신고 기록에 있고 처리를 마치면 비운다(ReportedWording). 글이 지워졌으면 postBody는 null이다(PR-10 7-7).
      */
     public List<Map<String,Object>> moderation() {
         require(OPS);
@@ -290,6 +290,8 @@ public class AdminService {
             if (!report.containsKey("postId")) return row;
             String community = FeatureInput.text(report, "communityId"), post = FeatureInput.text(report, "postId"), comment = FeatureInput.text(report, "commentId");
             var target = comment.isEmpty() ? store.optional(community, FeatureType.POST, post) : store.optional(community, FeatureType.COMMENT, comment);
+            row.remove(ReportedWording.AUTHOR);
+            row.put("postTitle", target.map(item -> item.get("title")).orElse(null));
             row.put("postBody", target.map(item -> item.get("body")).orElse(null));
             row.put("hiddenAt", target.filter(SocialService::hidden).map(item -> item.get("hiddenAt")).orElse(null));
             row.put("authorId", target.map(item -> item.get("authorId")).orElse(null));
@@ -313,7 +315,7 @@ public class AdminService {
             var hidden = social.hideReported(community, postId, comment, true).orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, "글이 이미 지워졌습니다."));
             tell(hidden.author(), "신고가 들어와 운영자가 확인하는 동안 내 글이나 댓글을 다른 사람에게 보이지 않게 했어요. 길어도 30일이에요. 의견이 있으면 문의로 알려 주세요.");
             audit("MODERATION", id, Map.of("action", "HIDE"));
-            var waiting = new LinkedHashMap<>(report); waiting.put("hiddenAt", hidden.since()); return waiting;
+            var waiting = ReportedWording.remove(report); waiting.put("hiddenAt", hidden.since()); return waiting;
         }
         // 지운 사실은 쓴 사람에게, 결과는 신고한 사람에게 바로 알린다(정보통신망법 제44조의2 제2항). 누가 신고했는지는 알리지 않는다
         if (body.get("action").equals("REMOVE")) social.removeReported(community, postId, comment).ifPresent(this::tellRemoved);
@@ -321,9 +323,9 @@ public class AdminService {
         var row = closeReport(user, report, body.get("action").toString());
         audit("MODERATION", id, Map.of("action", body.get("action"))); return row;
     }
-    /** 신고를 결정으로 닫고 신고자에게 결과를 알린다. 신고 행은 부르는 쪽이 먼저 잠근다. 신고 처리와 새 글 지우기가 함께 쓴다. */
+    /** 신고를 결정으로 닫으며 신고할 때의 글을 비우고 신고자에게 결과를 알린다. 신고 행은 부르는 쪽이 먼저 잠근다. 신고 처리와 새 글 지우기가 함께 쓴다. */
     Map<String,Object> closeReport(String reporter, Map<String,Object> report, String decision) {
-        var data = FeatureStore.payload(report); data.put("decision", decision); data.put("decidedBy", CurrentUser.id());
+        var data = ReportedWording.remove(FeatureStore.payload(report)); data.put("decision", decision); data.put("decidedBy", CurrentUser.id());
         var row = store.replace(reporter, FeatureType.MODERATION, report.get("id").toString(), ((Number) report.get("version")).longValue(), data);
         social.notify(reporter, "커뮤니티", decision.equals("IGNORE") ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.", "/community");
         return row;

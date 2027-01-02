@@ -262,6 +262,31 @@ test('거절되면 서버 문구를 보이고 다시 읽으며, 지워진 대상
   assert.equal(sent('GET reports').length, 2)
 })
 
+test('신고 시점과 지금이 다르면 둘 다, 같으면 하나만 보인다', async () => {
+  const shown = async (more) => { rows = [row(more)]; return (await open()).text() }
+  assert.doesNotMatch(await shown({ reportedTitle: '질문 제목', reportedBody: '질문 본문' }), /신고 시점|지금 글/)
+  assert.match(await shown({ reportedTitle: '처음 제목', reportedBody: '처음 본문' }), /신고 시점[\s\S]*처음 제목[\s\S]*처음 본문[\s\S]*지금 글[\s\S]*질문 제목[\s\S]*질문 본문/)
+  assert.match(await shown({ title: '', body: '', reportedTitle: '처음 제목', reportedBody: '처음 본문' }), /처음 본문[\s\S]*지금은 지워진 글이에요/)
+})
+
+test('커뮤니티 신고도 신고 시점과 지금이 다르면 둘 다 보인다', async () => {
+  const before = globalThis.fetch
+  const shown = async (more) => {
+    globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? reply(200, [{ id: 'c1', ownerId: 'u2', postId: 'p9', reason: '광고', createdAt: '2026-12-20T00:00:00Z', postTitle: null, ...more }])
+      : String(url).includes('/api/admin/users') ? reply(200, { items: [], total: 0 }) : before(url, options)
+    const components = { ...STUBS, TbTabs: await real('design-system/components/TbTabs.vue'), AdminMentorReports: { render: () => null } }
+    const screen = await drawn('views/admin/AdminModerationView.vue', {}, components)
+    apps.push(screen.app)
+    await flush()
+    return screen.text()
+  }
+  try {
+    assert.doesNotMatch(await shown({ postBody: '그대로', reportedBody: '그대로' }), /신고 시점/)
+    assert.match(await shown({ postBody: '고친 글', reportedTitle: '처음 제목', reportedBody: '처음 글' }), /신고 시점[\s\S]*처음 제목[\s\S]*처음 글[\s\S]*지금 글[\s\S]*고친 글/)
+    assert.match(await shown({ postBody: null, reportedBody: '처음 글' }), /처음 글[\s\S]*지금은 지워진 글이에요/)
+  } finally { globalThis.fetch = before }
+})
+
 test('불러오기 실패는 다시 시도할 수 있다', async () => {
   intercept = () => reply(500, null)
   const screen = await open()

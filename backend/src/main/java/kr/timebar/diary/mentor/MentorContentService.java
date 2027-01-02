@@ -517,6 +517,9 @@ public class MentorContentService {
         jdbc.update("DELETE FROM mentor_report WHERE target_kind = 'PROFILE' AND target_id = ?", userId);
         // target_kind까지 걸어야 uq_mentor_report를 탄다. 아니면 훑으며 신고 처리의 잠금과 교착할 수 있다
         for (String target : traces(userId)) jdbc.update("DELETE FROM mentor_report WHERE target_kind IN ('POST', 'REPLY') AND target_id = ?", target);
+        // 남기는 질문의 신고도 남지만 신고할 때의 글은 비운다
+        for (String post : jdbc.queryForList("SELECT id FROM mentor_post WHERE author_id = ?", String.class, userId))
+            jdbc.update("UPDATE mentor_report SET reported_title = NULL, reported_body = NULL WHERE target_kind = 'POST' AND target_id = ?", post);
         // 자기 글과 답글을 단 글을 잠근다. 잠근 동안에는 새 답변·채택이 들어오지 않는다
         for (String post : jdbc.queryForList("SELECT id FROM mentor_post WHERE author_id = ? UNION SELECT post_id FROM mentor_reply WHERE author_id = ? ORDER BY 1",
                 String.class, userId, userId))

@@ -803,6 +803,20 @@
             ],
             "description": "대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열."
           },
+          "reportedTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "신고를 받은 때의 제목. 글(POST) 신고에만 있다."
+          },
+          "reportedBody": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "신고를 받은 때의 본문. 프로필 신고에는 없다. 처리를 마치거나 작성자의 자료를 지울 때 비운다."
+          },
           "anonymous": {
             "type": "boolean"
           },
@@ -843,6 +857,8 @@
           "targetId",
           "reason",
           "body",
+          "reportedTitle",
+          "reportedBody",
           "anonymous",
           "authorChecked",
           "purged",

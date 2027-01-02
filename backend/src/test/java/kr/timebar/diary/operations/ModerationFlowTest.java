@@ -37,6 +37,7 @@ class ModerationFlowTest {
     @Autowired FeatureStore store;
     @Autowired SocialService social;
     @Autowired AdminService admin;
+    @Autowired SettingsService settings;
     @Autowired UserRepository users;
     @Autowired ObjectMapper mapper;
     MockMvc mvc;
@@ -82,6 +83,48 @@ class ModerationFlowTest {
         mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath("$.data[?(@.id == '" + reportId + "')].postBody").value(org.hamcrest.Matchers.contains((Object) null)));
         String again = mapper.writeValueAsString(Map.of("userId", reporter, "version", 2, "action", "IGNORE"));
         mvc.perform(put("/api/admin/moderation/" + reportId).contentType(MediaType.APPLICATION_JSON).content(again)).andExpect(status().isConflict());
+    }
+
+    /** 신고를 받은 때의 글은 관리자만 보고, 처리를 마치면 비운다. 신고한 사람의 응답과 내려받기에는 없다. */
+    @Test void aReportKeepsTheWordingOfReportTimeUntilItIsClosed() throws Exception {
+        String id = social.createSpace(writer, FeatureType.COMMUNITY, Map.of("title", "글방", "joinPolicy", "open", "visibility", "public", "capacity", 10)).get("id").toString();
+        social.join(reporter, FeatureType.COMMUNITY, id, Map.of());
+        String edited = social.createPost(writer, id, FeatureType.POST, Map.of("title", "처음 제목", "body", "처음 본문")).get("id").toString();
+        String comment = social.comment(writer, id, edited, Map.of("body", "처음 댓글")).get("id").toString();
+        String erased = social.createPost(writer, id, FeatureType.POST, Map.of("body", "지울 본문")).get("id").toString();
+        String posts = "/api/communities/" + id + "/posts/";
+        authenticate(reporter, "USER");
+        for (String path : List.of(posts + edited, posts + edited + "/comments/" + comment, posts + erased))
+            mvc.perform(post(path + "/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"비방\"}")).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.reason").value("비방")).andExpect(jsonPath("$.data.reportedBody").doesNotExist()).andExpect(jsonPath("$.data.reportedAuthorId").doesNotExist());
+        social.updatePost(writer, id, edited, Map.of("title", "고친 제목", "body", "고친 본문", "version", 1));
+        social.deletePost(writer, id, erased, 1);
+        String download = settings.export(reporter).toString();
+        org.junit.jupiter.api.Assertions.assertTrue(download.contains("비방") && !download.contains("처음") && !download.contains("지울 본문") && !download.contains("reported"), download);
+
+        authenticate(operator, "ADMIN");
+        mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath("$.data[?(@.id == '" + edited + "')].postBody").value("고친 본문")).andExpect(jsonPath("$.data[?(@.id == '" + edited + "')].reportedBody").value("처음 본문"))
+                .andExpect(jsonPath("$.data[?(@.id == '" + edited + "')].postTitle").value("고친 제목")).andExpect(jsonPath("$.data[?(@.id == '" + edited + "')].reportedTitle").value("처음 제목"))
+                .andExpect(jsonPath("$.data[?(@.id == '" + comment + "')].reportedBody").value("처음 댓글")).andExpect(jsonPath("$.data[?(@.id == '" + erased + "')].reportedBody").value("지울 본문"))
+                .andExpect(jsonPath("$.data[*].reportedAuthorId").doesNotExist());
+        // 가리기는 신고를 닫지 않으므로 남는다
+        for (var step : List.of(Map.entry("HIDE", true), Map.entry("IGNORE", false))) {
+            mvc.perform(put("/api/admin/moderation/" + edited).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", step.getKey()))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.reportedAuthorId").doesNotExist());
+            org.junit.jupiter.api.Assertions.assertEquals(step.getValue(), store.get(reporter, FeatureType.MODERATION, edited).containsKey("reportedBody"));
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(store.get(reporter, FeatureType.MODERATION, edited).keySet().stream().noneMatch(key -> key.startsWith("reported")));
+    }
+
+    /** 가장 긴 글도 신고할 수 있다. */
+    @Test void theLongestPostCanBeReported() throws Exception {
+        String id = social.createSpace(writer, FeatureType.COMMUNITY, Map.of("title", "긴 글방", "joinPolicy", "open", "visibility", "public", "capacity", 10)).get("id").toString();
+        social.join(reporter, FeatureType.COMMUNITY, id, Map.of());
+        String post = social.createPost(writer, id, FeatureType.POST, Map.of("title", "가".repeat(200), "body", "\u0001".repeat(20000))).get("id").toString();
+        authenticate(reporter, "USER");
+        mvc.perform(post("/api/communities/" + id + "/posts/" + post + "/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + "가".repeat(200) + "\"}")).andExpect(status().isCreated());
+        authenticate(operator, "ADMIN");
+        mvc.perform(put("/api/admin/moderation/" + post).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", "IGNORE")))).andExpect(status().isOk());
     }
 
     /** 채팅 신고는 서버가 복사한 원문을 보이고, 지울 수 없어 조치함·문제없음으로만 처리한다(IMP-101). */

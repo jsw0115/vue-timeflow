@@ -25,9 +25,9 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 바꿈(문의하거나 신고할 때)
 
-> 문의하거나 신고할 때: 문의 내용, 신고 사유, 신고한 글이나 채팅 메시지. 버그를 제보할 때는 화면에 보이는 값을 켜 둔 경우에만 직전 화면의 주소 형태(실제 번호 제외), 앱 버전, 기기 종류와 화면 크기, 브라우저 정보를 함께 받습니다. 직접 고른 스크린샷도 받습니다.
+> 문의하거나 신고할 때: 문의 내용, 신고 사유, 신고한 글이나 채팅 메시지의 신고 시점 내용. 버그를 제보할 때는 화면에 보이는 값을 켜 둔 경우에만 직전 화면의 주소 형태(실제 번호 제외), 앱 버전, 기기 종류와 화면 크기, 브라우저 정보를 함께 받습니다. 직접 고른 스크린샷도 받습니다.
 
-> When you contact us or report something: your message, the report reason, and the reported post or chat message. With a bug report, and only while the switch on the form is on, we also receive the previous screen's address pattern (without IDs), app version, device type and screen size, and browser details. We also receive the screenshots you choose to attach.
+> When you contact us or report something: your message, the report reason, and the reported post or chat message as it was when you reported it. With a bug report, and only while the switch on the form is on, we also receive the previous screen's address pattern (without IDs), app version, device type and screen size, and browser details. We also receive the screenshots you choose to attach.
 
 더함
 
@@ -68,6 +68,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 > 로그인 목록은 그 로그인이 만료하고(마지막 이용에서 14일) 30일이 지나면 지웁니다. 로그아웃한 로그인도 같습니다.
 
 > A login list entry is deleted 30 days after that login expires (14 days after it was last used). The same applies to logins you have logged out of.
+
+더함
+
+> 신고한 커뮤니티·선배 글의 신고 시점 제목과 본문은 신고 처리를 마치거나 글쓴이의 계정 자료를 지울 때 지웁니다. 그 전에는 글쓴이가 글을 고치거나 지워도 남으며 운영 관리자와 최고 관리자만 봅니다.
+
+> The title and text of a reported community or mentor post, as they were when it was reported, are deleted when the report is closed or when the author's account data is deleted. Until then they remain even if the author edits or deletes the post, and only operations administrators and super administrators can see them.
 
 더함
 
@@ -143,9 +149,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 개정 이력 맨 앞에 더함
 
-> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간 추가
+> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 신고한 글의 신고 시점 내용과 보관 기간 추가
 
-> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, and the retention period of the login cookie
+> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, and reported posts as they were when reported and how long they are kept
 
 ## 약관 제8조 문구
 

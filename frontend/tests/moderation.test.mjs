@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createModerationClient, decisionLabel, isChatReport, isPending, isPostReport, isUserReport, reportedUser } from '../src/features/admin/moderation.mjs'
+import { createModerationClient, decisionLabel, isChatReport, isPending, isPostReport, isUserReport, reportedUser, wordingChanged } from '../src/features/admin/moderation.mjs'
 import { createShareClient } from '../src/features/share/shareClient.mjs'
 import { canReport, reportText, REPORT_REASONS } from '../src/features/legal/reportReasons.mjs'
 import { readOperator } from '../src/features/legal/operator.mjs'
@@ -13,6 +13,14 @@ test('처리 전 신고는 대기이고, 결정 값은 화면 이름으로 보�
   assert.equal(isPending({ decision: 'IGNORE' }), false)
   assert.equal(decisionLabel({ decision: 'REMOVE' }), '글 삭제')
   assert.equal(decisionLabel({}), '처리 대기')
+})
+
+test('신고 시점의 글은 지금 글과 다를 때만 따로 보인다', () => {
+  const kept = { reportedTitle: '제목', reportedBody: '본문' }
+  assert.equal(wordingChanged(kept, '제목', '본문'), false)
+  assert.deepEqual([['고친 제목', '본문'], ['제목', '고친 본문'], [null, null]].map(([title, body]) => wordingChanged(kept, title, body)), [true, true, true])
+  assert.equal(wordingChanged({ reportedBody: '답글' }, '질문 제목', '답글'), false, '답글 신고에는 제목이 없다')
+  assert.equal(wordingChanged({ reportedTitle: null, reportedBody: null }, '제목', '본문'), false, '처리를 마친 신고에는 없다')
 })
 
 test('회원 신고는 다듬은 사유만, 관리자 처리는 신고자·version·결정을 보낸다', async () => {

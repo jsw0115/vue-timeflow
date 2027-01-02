@@ -1,5 +1,5 @@
 <script setup>
-// 신고 처리. 회원이 신고한 글·댓글은 조회 시점 내용과 함께 보고 가리기·삭제·문제없음으로, 채팅 메시지와 이용자는 조치함·문제없음으로 처리한다(PR-10 UF-117 7-7, IMP-101).
+// 신고 처리. 회원이 신고한 글·댓글은 신고 시점과 지금 내용을 보고 가리기·삭제·문제없음으로, 채팅 메시지와 이용자는 조치함·문제없음으로 처리한다(PR-10 UF-117 7-7, IMP-101).
 // 처리는 한 번만 할 수 있고 서버가 감사 로그를 남긴다. 처리하면 서버가 신고한 사람과 글쓴이에게 알린다.
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
@@ -8,7 +8,7 @@ import TbTabs from '../../design-system/components/TbTabs.vue'
 import AdminMentorReports from './AdminMentorReports.vue'
 import { adminClient, adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
-import { createModerationClient, decisionLabel, isChatReport, isPending, isPostReport, isUserReport, reportedUser } from '../../features/admin/moderation.mjs'
+import { createModerationClient, decisionLabel, isChatReport, isPending, isPostReport, isUserReport, reportedUser, wordingChanged } from '../../features/admin/moderation.mjs'
 
 const client = createModerationClient({ request: adminRequest })
 const reports = ref([])
@@ -28,6 +28,8 @@ async function load() {
 }
 onMounted(load)
 const who = (id) => names.value.get(id) ?? tr('계정 {id}', { id: String(id ?? '').slice(0, 8) })
+
+const text = (title, body) => [title, body].filter(Boolean).join('\n')
 
 const filter = ref('pending')
 const tab = ref('community')
@@ -81,8 +83,11 @@ async function decide(report, action) {
         <span class="mod-body">
           <em v-if="isUserReport(report)">{{ tr('이용자를 신고했어요') }}</em>
           <template v-else-if="isChatReport(report)"><template v-if="report.messageBody">{{ report.messageBody }}</template><em v-else>{{ tr('보낸 사람이 탈퇴해 내용을 지웠어요') }}</em></template>
-          <template v-else-if="report.postBody !== null && report.postBody !== undefined">{{ report.postBody }}</template>
-          <em v-else>{{ tr('글이 삭제되어 내용을 볼 수 없어요') }}</em>
+          <template v-else>
+            <template v-if="wordingChanged(report, report.postTitle, report.postBody)"><small>{{ tr('신고 시점') }}</small>{{ text(report.reportedTitle, report.reportedBody) }}<small>{{ tr('지금 글') }}</small></template>
+            <template v-if="report.postBody !== null && report.postBody !== undefined">{{ text(report.postTitle, report.postBody) }}</template>
+            <em v-else>{{ report.reportedBody ? tr('지금은 지워진 글이에요.') : tr('글이 삭제되어 내용을 볼 수 없어요') }}</em>
+          </template>
           <small v-if="reportedUser(report)">{{ tr('신고된 사람: {name}', { name: who(reportedUser(report)) }) }}</small>
           <small v-if="report.hiddenAt && isPending(report)">{{ tr('{date}부터 가렸어요. 30일이 지나면 다시 보여요.', { date: String(report.hiddenAt).slice(0, 10) }) }}</small>
         </span>

@@ -37,7 +37,8 @@ public class MentorReportService {
     private static final AccountRole OPS = AccountRole.ADMIN_OPS;
     private static final Set<String> FIELDS = Set.of("targetKind", "targetId", "reason");
 
-    private record Report(String id, String targetKind, String targetId, String reason, String checkedBy, Instant createdAt, boolean pending) { }
+    private record Report(String id, String targetKind, String targetId, String reason, String reportedTitle, String reportedBody,
+                          String checkedBy, Instant createdAt, boolean pending) { }
 
     /**
      * body가 null이면 대상 행이 없다. authorId가 비면 자료를 지운 계정의 글이거나 대상이 없다(purged).
@@ -83,9 +84,11 @@ public class MentorReportService {
         var target = kind.equals("PROFILE") ? profiles.visible(userId, asked) : content.reportable(userId, kind, asked);
         if (userId.equals(target.authorId())) FeatureInput.fail("내 글은 신고할 수 없어요.");
         String id = UlidGenerator.newUlid();
+        // 신고를 받은 때의 글을 함께 남긴다. 답글의 질문 제목은 남의 글이라 남기지 않고, 프로필은 글이 아니다
+        var wording = kind.equals("PROFILE") ? MISSING : target(kind, target.id());
         try {
-            jdbc.update("INSERT INTO mentor_report (id, target_kind, target_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, ?, ?, 'PENDING', ?)",
-                id, kind, target.id(), userId, body.get("reason"), MentorStore.utc(Instant.now()));
+            jdbc.update("INSERT INTO mentor_report (id, target_kind, target_id, reporter_id, reason, reported_title, reported_body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)",
+                id, kind, target.id(), userId, body.get("reason"), kind.equals("POST") ? wording.title() : null, wording.body(), MentorStore.utc(Instant.now()));
         } catch (DuplicateKeyException e) {
             throw new ApiException(ErrorCode.CONFLICT, "이미 신고했어요.");
         }
@@ -112,6 +115,8 @@ public class MentorReportService {
             view.put("reason", report.reason());
             if (target.title() != null) view.put("title", target.title());
             view.put("body", target.body());
+            view.put("reportedTitle", report.reportedTitle());
+            view.put("reportedBody", report.reportedBody());
             view.put("anonymous", target.anonymous());
             view.put("authorChecked", me.equals(report.checkedBy()));
             view.put("purged", target.purged());
@@ -191,7 +196,7 @@ public class MentorReportService {
     /** 새 글 목록에서 선배 글을 숨긴다. 그 글의 대기 신고를 함께 닫고 작성자와 신고자에게 알린다. 거절은 모두 쓰기 전에 한다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void removePost(String postId, long version) {
-        String authorId = lockAccounts(target(new Report("", "POST", postId, "", null, Instant.EPOCH, true)));
+        String authorId = lockAccounts(target("POST", postId));
         admin.require(OPS);
         var waiting = jdbc.queryForList("SELECT id, reporter_id FROM mentor_report WHERE target_kind = 'POST' AND target_id = ? AND status = 'PENDING' ORDER BY id FOR UPDATE", postId);
         var post = jdbc.queryForList("SELECT id, status, version FROM mentor_post WHERE id = ? FOR UPDATE", postId)
@@ -210,11 +215,11 @@ public class MentorReportService {
         MentorNotices.send(store, authorId, "운영 기준에 맞지 않아 내 선배 글이나 프로필을 숨겼어요. 이의가 있으면 문의로 알려 주세요.", "/settings/support");
     }
 
-    /** 잠근 대기 신고를 닫고 신고자마다 결과를 알린다. 잠근 뒤에 들어온 신고는 대기로 남긴다(조건으로 닫으면 그 신고자는 결과를 못 받는다). */
+    /** 잠근 대기 신고를 닫으며 신고할 때의 글을 비우고 신고자마다 결과를 알린다. 잠근 뒤에 들어온 신고는 대기로 남긴다(조건으로 닫으면 그 신고자는 결과를 못 받는다). */
     private void close(List<Map<String, Object>> waiting, String action, String result) {
         var now = MentorStore.utc(Instant.now());
         for (var row : waiting) {
-            jdbc.update("UPDATE mentor_report SET status = 'DONE', handler_id = ?, action = ?, handled_at = ? WHERE id = ?", CurrentUser.id(), action, now, row.get("id"));
+            jdbc.update("UPDATE mentor_report SET status = 'DONE', handler_id = ?, action = ?, handled_at = ?, reported_title = NULL, reported_body = NULL WHERE id = ?", CurrentUser.id(), action, now, row.get("id"));
             MentorNotices.send(store, (String) row.get("reporter_id"), result, "/mentors");
         }
     }
@@ -260,13 +265,14 @@ public class MentorReportService {
 
     private static Report report(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Report(rs.getString("id"), rs.getString("target_kind"), rs.getString("target_id"), rs.getString("reason"),
-            rs.getString("author_checked_by"), rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC), "PENDING".equals(rs.getString("status")));
+            rs.getString("reported_title"), rs.getString("reported_body"), rs.getString("author_checked_by"), rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC), "PENDING".equals(rs.getString("status")));
     }
 
     /** 가시성과 상관없이 읽는다(관리자). */
-    private Target target(Report report) {
-        String id = report.targetId();
-        return switch (report.targetKind()) {
+    private Target target(Report report) { return target(report.targetKind(), report.targetId()); }
+
+    private Target target(String kind, String id) {
+        return switch (kind) {
             case "POST" -> jdbc.query("SELECT id, author_id, anonymous, title, body, status FROM mentor_post WHERE id = ?", (rs, row) -> new Target(rs.getString("id"), rs.getString("author_id"),
                     MentorContentService.anonymous(rs.getBoolean("anonymous"), rs.getString("author_id"), rs.getString("author_id")), rs.getString("title"), rs.getString("body"),
                     "HIDDEN".equals(rs.getString("status")), "DELETED".equals(rs.getString("status"))), id)

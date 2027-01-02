@@ -7,6 +7,7 @@ import { adminRequest, adminVerify } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { session } from '../../features/auth/session.js'
 import { formatDate } from '../../features/i18n/locale.mjs'
+import { wordingChanged } from '../../features/admin/moderation.mjs'
 import { createMentorReportClient, KINDS } from '../../features/mentor/mentorReportAdmin.mjs'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
@@ -125,9 +126,15 @@ async function handle(row, action) {
     <ul v-else class="mr-list" :aria-label="tr('선배 신고')">
       <li v-for="(row, index) in rows" :id="'mr-row-' + row.id" :key="row.id" class="card mr-item" tabindex="-1">
         <p class="mr-meta">{{ tr(KINDS[row.targetKind]) }} · {{ tr(row.reason) }} · {{ date(row.createdAt) }}</p>
+        <template v-if="wordingChanged(row, row.title, row.body)">
+          <p class="mr-meta">{{ tr('신고 시점') }}</p>
+          <h4 v-if="row.reportedTitle">{{ row.reportedTitle }}</h4>
+          <p class="mr-body">{{ row.reportedBody }}</p>
+          <p class="mr-meta">{{ tr('지금 글') }}</p>
+        </template>
         <h4 v-if="row.title">{{ row.title }}</h4>
         <p v-if="row.body" class="mr-body">{{ row.body }}</p>
-        <p v-else class="mr-note">{{ tr('내용이 지워져 볼 수 없어요') }}</p>
+        <p v-else class="mr-note">{{ row.reportedBody ? tr('지금은 지워진 글이에요.') : tr('내용이 지워져 볼 수 없어요') }}</p>
         <p class="mr-meta">
           <TbBadge v-if="row.anonymous" variant="status" :label="tr('익명')" />
           <span v-if="author(row)">{{ tr('작성자: {name}', { name: author(row).nickname || tr('계정 {id}', { id: author(row).userId.slice(0, 8) }) }) }}</span>
