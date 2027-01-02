@@ -29,7 +29,7 @@ const SCREENS = {
     deps: (store) => ({
       TRIP_STATES, TRIP_STATE_TEXT, isTrip,
       records: store.list, workRecordStore: store, WORK_TYPES, workRecordError, createSaveState,
-      defineProps: () => ({ projects: PROJECTS }), modalUseId: () => 'form', formatWon: String, localDate: () => '2026-12-22', dayBoundary: { today: () => '2026-12-22' }, openPostComposer: () => {},
+      defineProps: () => ({ projects: PROJECTS }), modalUseId: () => 'form', formatWon: String, dayBoundary: { today: () => '2026-12-22' }, openPostComposer: () => {},
     }),
   },
   템플릿: {

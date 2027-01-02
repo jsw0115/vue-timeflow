@@ -79,7 +79,7 @@ test('유형 거르기: role=group+aria-label, aria-pressed가 .selected와 함�
 })
 
 test('상태 거르기는 그대로 있고 유형 거르기가 따로 하나 더 있다', () => {
-  assert.equal([...VIEW.matchAll(/<div class="filter" role="group" :aria-label="tr\('([^']+)'\)"/g)].map((m) => m[1]).join('|'), '처리 상태 거르기|유형 거르기')
+  assert.equal([...VIEW.matchAll(/<div class="filter" role="group" :aria-label="tr\('([^']+)'\)"/g)].map((m) => m[1]).join('|'), '처리 상태 거르기|유형 거르기|답변 템플릿')
 })
 
 test('행의 유형 이름표는 categoryLabel을 쓰고 윤곽선 모양과 글자로 상태 이름표와 구분된다', async () => {
