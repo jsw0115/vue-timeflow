@@ -32,6 +32,7 @@ const router = useRouter()
 const tabsId = useId(), formId = tabsId + '-form'
 const formRoot = ref(null)
 const startNoticeId = formId + '-start-notice'
+const startNotice = ref(null)
 const drafts = reactive(Object.fromEntries(kinds.map(k => [k, makePostDraft(k)])))
 // 프로필보다 먼저 열린 창(/routines?new=1)도 계정 정보가 정해지면 루틴 시작일을 계정 오늘로 맞춘다(손댄 값은 유지)
 const routineStart = drafts['루틴'].startDate
@@ -198,8 +199,8 @@ async function save() {
       </template>
       <template v-if="kind === '루틴'">
         <div class="form-row"><label class="input-field">{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label><label class="input-field">{{ tr('진행 시간 (분)') }}<input v-model.number="draft.duration" type="number" min="1" max="1440" /></label></div>
-        <label class="input-field">{{ tr('반복 시작일') }}<input v-model="draft.startDate" type="date" :aria-describedby="startNoticeId" /></label>
-        <AccountDayNotice :id="startNoticeId" message="계정 기준 오늘을 확인하지 못해 이 기기의 날짜를 넣었어요. 시작일이 맞는지 확인해 주세요." />
+        <label class="input-field">{{ tr('반복 시작일') }}<input v-model="draft.startDate" type="date" :aria-describedby="startNotice?.shown ? startNoticeId : undefined" /></label>
+        <AccountDayNotice :id="startNoticeId" ref="startNotice" message="계정 기준 오늘을 확인하지 못해 이 기기의 날짜를 넣었어요. 시작일이 맞는지 확인해 주세요." />
         <RepeatSettings :model-value="draft.recurrence" required :start-date="draft.startDate" @update:model-value="value => { draft.recurrence = value; draft.days = value.frequency === 'weekly' ? [...value.weekdays] : [0,1,2,3,4,5,6] }" />
         <div class="form-row"><label class="input-field">{{ tr('목표 수량') }}<input v-model.number="draft.goalCount" type="number" min="1" max="9999" /></label><label class="input-field">{{ tr('단위') }}<input v-model="draft.goalUnit" :placeholder="tr('회, 개, 분')" /></label></div>
         <label class="check-field"><input v-model="draft.notify" type="checkbox" />{{ tr('알림 받기') }}</label>

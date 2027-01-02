@@ -88,3 +88,12 @@ test('새 확인 문구는 영어 사전에 있다', () => {
   ]
   assert.deepEqual(keys.filter((k) => !(k in EN)), [])
 })
+
+test('시각이 든 72시간 거절은 시각을 떼어 틀에 넣고, 다른 문구는 그대로 옮긴다', async () => {
+  const { adminErrorLine } = await import('../src/features/admin/adminClient.mjs')
+  const refusal = '2단계 인증 초기화나 임시 비밀번호 발급 뒤 72시간이 지나야 해요. 12월 31일 00:05부터 할 수 있어요.'
+  const en = (ko, vars) => translate(ko, 'en', vars)
+  assert.equal(adminErrorLine(refusal, tr, 'ko'), refusal)
+  assert.equal(adminErrorLine(refusal, en, 'en'), 'Wait 72 hours after a two-step reset or temporary password. Available from December 31 at 12:05 AM.')
+  assert.equal(adminErrorLine('비밀번호가 맞지 않아요.', en, 'en'), EN['비밀번호가 맞지 않아요.'])
+})

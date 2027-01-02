@@ -151,3 +151,43 @@ test('일정: 내 내용으로 다시 저장해도 다른 곳에서 더하거나
   vm.keepMine(); await settle()
   assert.deepEqual([server.lists[API][0].title, server.lists[API][0].attendeeIds], ['내 제목', ['acct1', 'acct3', 'acct4']])
 })
+
+test('일정: 다시 채울 모든 범위의 내용이 최신 일정에 이미 있으면 창을 열지 않고 보관한 것을 지운다(IMP-137)', async () => {
+  const override = { date: '2027-03-04', action: 'override', title: '이번만', startTime: '12:00', endTime: '12:30' }
+  const all = (vm) => { vm.selectScope('all'); Object.assign(vm.detailDraft, { title: '모두 ', body: '새 안건' }) }
+  const only = (vm) => Object.assign(vm.occurrenceDraft, { title: '이번만', startTime: '12:00', endTime: '12:30' })
+  const cases = [
+    ['전체 반복이 저장됨', all, { title: '모두', body: '새 안건' }, true],
+    ['이 회차만이 저장됨', only, { recurrence: { ...row().recurrence, exceptions: [override] } }, true],
+    ['다른 내용이 있음', all, { title: '모두', body: '남의 안건' }, false],
+    ['한 범위만 저장됨', (vm) => { only(vm); all(vm) }, { recurrence: { ...row().recurrence, exceptions: [override] } }, false],
+  ]
+  for (const [name, type, stored, same] of cases) {
+    await reset(); server.lists = { [API]: [row()] }; await login()
+    let { vm } = await openEvent('2027-03-04')
+    type(vm)
+    await settle(); await expire()
+    server.change(API, 'e1', stored)
+    refresh(); await login()
+    ;({ vm } = await open(EVENTS, '/events'))
+    assert.deepEqual([vm.showDetailModal, keys(), server.writes('PUT', API)], [!same, same ? [] : ['event:e1'], []], name)
+  }
+})
+
+test('일정: 주소에 그 일정이 남아 있어도, 이미 저장된 내용은 창과 주소를 함께 닫거나 최신 일정을 손대지 않은 창으로 보인다(IMP-137)', async () => {
+  for (const remount of [true, false]) for (const same of [true, false]) {
+    await reset(); server.lists = { [API]: [row()] }; await login()
+    let screen = await openEvent()
+    screen.vm.detailDraft.title = '모두'
+    await settle(); await expire()
+    server.change(API, 'e1', { title: same ? '모두' : '남의 제목' })
+    if (remount) { clean(); refresh() }
+    await login()
+    if (remount) screen = await openEvent()
+    await settle()
+    const { vm } = screen, at = `remount ${remount} same ${same}`
+    if (!same) assert.deepEqual([keys(), vm.showDetailModal, vm.typed(), vm.detailDraft.title], [['event:e1'], true, true, '모두'], at)
+    else if (vm.showDetailModal) assert.deepEqual([keys(), vm.typed(), vm.detailDraft.title, vm.base.version], [[], false, '모두', 4], at)
+    else assert.deepEqual([keys(), screen.at()], [[], '/events'], at)
+  }
+})

@@ -9,6 +9,7 @@ import { ACCEPT } from '../../features/career/portfolioAttachments.mjs'
 import { formatBytes } from '../../features/attachments/attachmentClient.mjs'
 import { COMPANY_SIZES, EMPLOYMENTS, JOB_GROUPS, PROFILE_STATUSES, TOPICS, YEARS_BANDS, createMentorClient, evidenceProblem, mentorErrorText } from '../../features/mentor/mentorClient.mjs'
 import { formatDate } from '../../features/i18n/locale.mjs'
+import { withdrawal } from '../../features/account/withdrawal.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { mayLeave, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { bodyLocale, tr } from '../../store/locale'
@@ -50,6 +51,8 @@ const profileNotice = ref('')
 const profileDone = ref(false)
 
 const member = computed(() => ['verified', 'expired'].includes(me.value?.state))
+// 탈퇴 유예 중에는 인증을 바꿀 수 없다
+const leaving = computed(() => !!withdrawal.closesAt)
 const formOpen = computed(() => !!me.value && !me.value.pending && (!member.value || reapply.value))
 const problems = computed(() => ({
   company: form.company.trim() ? '' : '회사 이름은 1~80자로 써 주세요.',
@@ -333,7 +336,10 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
           <p v-if="me.state !== 'pending'">{{ tr('{date}에 낸 새 신청을 심사하고 있어요.', { date: date(me.pending.createdAt) }) }}</p>
           <TbButton :loading="cancelling" @click="cancel">{{ tr('신청 취소') }}</TbButton>
         </template>
-        <TbButton v-else-if="member && !reapply" @click="openForm">{{ tr('다시 신청') }}</TbButton>
+        <template v-else-if="member && !reapply">
+          <TbButton :disabled="leaving" :aria-describedby="leaving ? 'mentor-leaving' : undefined" @click="openForm">{{ tr('다시 신청') }}</TbButton>
+          <p v-if="leaving" id="mentor-leaving" class="form-note">{{ tr('탈퇴를 신청한 계정은 선배 인증을 바꿀 수 없어요.') }}</p>
+        </template>
       </section>
 
       <section v-if="formOpen" class="card mentor-card" aria-labelledby="mentor-apply-title">

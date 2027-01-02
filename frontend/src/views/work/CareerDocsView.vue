@@ -11,7 +11,7 @@ import { bundleStore, careerStore, coverLetterStore, portfolioAttachmentStore, p
 import { COVER_LETTER_SECTIONS } from '../../features/records/resumeStore.mjs'
 import { achievementsFromText } from '../../features/records/featureKinds.mjs'
 import { EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES, GAP_NOTICE_DAYS, careerDetailError, careerPeriodNotes, employmentTypeLabel, periodLabel } from '../../features/career/careerPeriods.mjs'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { tr } from '../../store/locale'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
@@ -223,7 +223,7 @@ function detailLabel(p) {
   return [employmentTypeLabel(p.employmentType), EMPLOYMENT_STATUSES.find((item) => item.value === p.employmentStatus)?.label].filter(Boolean).map((label) => tr(label)).join(' · ')
 }
 /* 기간 겹침·공백 안내(REQ-F25). 저장은 막지 않는다 */
-const periodNotes = computed(() => (onServer.value ? careerPeriodNotes(projects.value, localDate()) : { overlaps: [], gaps: [], compared: 0 }))
+const periodNotes = computed(() => (onServer.value ? careerPeriodNotes(projects.value, dayBoundary.today()) : { overlaps: [], gaps: [], compared: 0 }))
 function keepMyProject() {
   projectEditor.value.draft = projectMine()
   projectEditor.value.base = { ...projectConflict.value.latest }
@@ -515,7 +515,7 @@ function generateStatement(p) {
 /* ---------- PDF · Word 내보내기 ---------- */
 const exportNotice = ref('')
 function watermark() {
-  return workPrivacy.watermarkExports ? '타임바 다이어리 · ' + resume.value.name + ' · ' + new Date().toISOString().slice(0, 10) : ''
+  return workPrivacy.watermarkExports ? '타임바 다이어리 · ' + resume.value.name + ' · ' + dayBoundary.today() : ''
 }
 function companyLabel(p) {
   return workPrivacy.maskCompanyNames ? '회사명 비공개' : p.company
@@ -525,7 +525,7 @@ function buildDoc(kind) {
   if (kind === 'career') {
     const sections = [
       { type: 'title', text: resume.value.name + ' 경력기술서' },
-      { type: 'meta', text: '작성일 ' + new Date().toISOString().slice(0, 10) + ' · 프로젝트 ' + projects.value.length + '건' },
+      { type: 'meta', text: '작성일 ' + dayBoundary.today() + ' · 프로젝트 ' + projects.value.length + '건' },
     ]
     projects.value.forEach((p) => {
       sections.push({ type: 'h2', text: p.title })

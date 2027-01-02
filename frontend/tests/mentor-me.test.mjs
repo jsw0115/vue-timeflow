@@ -63,7 +63,7 @@ test('선택지와 확인 문구는 영어 사전에 있고, 알림 링크 /ment
 })
 
 // ── 가짜 서버 ──
-let me, profile, calls, intercept, apps
+let me, profile, calls, intercept, apps, closesAt = null
 const reply = (status, data, message = '') => ({ status, ok: status < 400, json: async () => ({ success: status < 400, data, message }) })
 const badge = { company: '타임바', jobGroup: '개발', yearsBand: '4~6년', expiresAt: '2027-12-20T03:00:00Z' }
 const blank = () => ({ employment: null, jobSub: null, industry: null, companySize: null, intro: null, topics: [], showCompany: false, showEmployment: false, status: 'DRAFT', version: 0, badge })
@@ -74,7 +74,7 @@ before(async () => {
   globalThis.fetch = async (url, { method = 'GET', body } = {}) => {
     const { pathname } = new URL(String(url), 'http://test')
     if (pathname === '/api/user/profile') return reply(200, { nickname: '홍길동', timeZone: 'Asia/Seoul', extra: {} })
-    if (pathname === '/api/user/withdrawal') return reply(200, { requestedAt: null, closesAt: null })
+    if (pathname === '/api/user/withdrawal') return reply(200, { requestedAt: null, closesAt })
     if (!pathname.startsWith('/api/mentor/')) return reply(200, null)
     const call = `${method} ${pathname.slice('/api/mentor/'.length)}`
     calls.push({ call, body })
@@ -459,4 +459,19 @@ test('새 파일은 한국어 설명으로 시작하고 임의 색·px·신호�
     assert.match(source.replace(/^<script setup>\s*/, ''), /^\/\/ .*[가-힣]/, name)
     assert.doesNotMatch(source, /\s:?style="|#[0-9a-f]{3,8}\b|c-signal|localStorage|sessionStorage|console\./i, name)
   }
+})
+
+test('탈퇴 유예 중에는 다시 신청이 막힌 상태로 보이고, 이유가 단추의 설명으로 이어진다', async (t) => {
+  closesAt = '2027-03-01T00:00:00Z'
+  t.after(() => { closesAt = null })
+  me = view('verified')
+  const screen = await open('leaving')
+  const button = screen.button('다시 신청')
+  assert.equal(button.disabled, true)
+  const reason = screen.find('p').find((el) => el.id === button['aria-describedby'])
+  assert.equal([reason, ...reason.kids].map((el) => el.text).join('').trim(), '탈퇴를 신청한 계정은 선배 인증을 바꿀 수 없어요.')
+  closesAt = null
+  const back = await open('staying')
+  assert.equal(back.button('다시 신청').disabled, false)
+  assert.ok(!back.text().includes('탈퇴를 신청한 계정은'))
 })

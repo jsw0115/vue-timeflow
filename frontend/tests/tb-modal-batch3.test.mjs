@@ -240,7 +240,7 @@ test('가입 거절: 다른 커뮤니티로 옮기면 새 화면의 목록·문�
 
 test('목록 읽기: 다른 커뮤니티로 옮긴 뒤 늦게 온 응답·실패는 새 화면에 넣지 않는다', async () => {
   for (const [file, name, listName, client, extra] of [
-    [CHALLENGE, 'loadList', 'list', 'challengeClient', (load) => ({ isMember: ref(true), today: ref(''), localDate: () => '', challengeClient: { list: load }, challengeErrorText: () => '오류' })],
+    [CHALLENGE, 'loadList', 'list', 'challengeClient', (load) => ({ isMember: ref(true), today: ref(''), calendarToday: () => '', challengeClient: { list: load }, challengeErrorText: () => '오류' })],
     [APPROVALS, 'loadRequests', 'requests', 'communityClient', (load) => ({ isOwner: ref(true), communityClient: { requests: load }, communityErrorText: () => '오류' })],
   ]) {
     for (const lateFails of [false, true]) {

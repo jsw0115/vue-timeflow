@@ -37840,6 +37840,7 @@
           "ScheduleController"
         ],
         "summary": "PUT /api/routine-records/{id}/history/{date}",
+        "description": "그날 기록이 없으면 version 없이 만든다. 이미 같은 값이면 그 기록을 그대로 준다. 다른 값인데 version이 없거나 지금 version과 다르면 409이고, 화면은 이력을 다시 읽는다.",
         "security": [
           {
             "bearerAuth": []

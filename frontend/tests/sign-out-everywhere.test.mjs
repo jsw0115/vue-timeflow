@@ -10,6 +10,7 @@ import { EN } from '../src/features/i18n/dictionary.mjs'
 const SECTION = 'components/SignOutSection.vue', HERE = '/settings/security'
 const REVOKE = 'DELETE /api/user/sessions', LOGOUT = 'POST /api/auth/logout', REFRESH = 'POST /api/auth/refresh'
 const FAILED = '모든 기기에서 로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+const REFUSED = '모든 기기에서 로그아웃하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 const UNKNOWN = '모든 기기에서 로그아웃됐는지 알 수 없어요. 잠시 뒤 다시 시도해 주세요.'
 const ENDED = '모든 기기에서 로그아웃됐는지 알 수 없어요. 다시 로그인한 뒤 한 번 더 눌러 주세요.'
 const KEPT = '로그아웃했지만 보내지 않은 기록을 이 기기에서 지우지 못했어요.'
@@ -96,7 +97,7 @@ test('확인 창은 파괴적 확인이고, 지금 쓰는 기기도 로그아웃
 })
 
 test('실패 안내는 영어도 있다', () => {
-  for (const key of [FAILED, UNKNOWN, ENDED, KEPT]) assert.ok(EN[key], key)
+  for (const key of [FAILED, REFUSED, UNKNOWN, ENDED, KEPT]) assert.ok(EN[key], key)
 })
 
 test('확인 창·캔버스 확인·보내지 않은 기록 창 어디서 취소해도 요청은 0건이고 로그인이 남는다', async () => {
@@ -137,8 +138,8 @@ test('보내지 않은 기록을 정리한 뒤에 DELETE를 보낸다. 그 뒤 "
 })
 
 const failures = {
-  '서버 거절(403)': [REVOKE, () => reply(403), FAILED],
-  '서버 거절(409)': [REVOKE, () => reply(409), FAILED],
+  '서버 거절(403)': [REVOKE, () => reply(403), REFUSED],
+  '서버 거절(409)': [REVOKE, () => reply(409), REFUSED],
   '연결 실패': [REVOKE, () => { throw new TypeError('Failed to fetch') }, FAILED],
   '서버 오류(500)': [REVOKE, () => reply(500), UNKNOWN],
   '중간 서버의 시간 초과(504)': [REVOKE, () => reply(504), UNKNOWN],
@@ -483,14 +484,14 @@ test('보내는 동안 두 단추 모두 다시 눌리지 않고, disabled가 �
   click(0); click(1); await flush()
   assert.deepEqual([sent, confirmState.open], [[REVOKE], false])
   open(reply(403)); await flush()
-  assert.deepEqual(alerts(), [FAILED])
+  assert.deepEqual(alerts(), [REFUSED])
   assert.deepEqual(buttons().map((b) => [b.label, b.sending, b.off]), [['이 기기에서 로그아웃', false, false], ['모든 기기에서 로그아웃', false, false]])
 
   // 다시 시도하면 앞 안내를 먼저 지워, 같은 안내가 다시 나와도 새로 읽힌다
   click(1); await flush(); confirmState.resolve(true); await flush()
   assert.deepEqual([alerts(), sent], [[], [REVOKE, REVOKE]])
   open(reply(403)); await flush()
-  assert.deepEqual(alerts(), [FAILED])
+  assert.deepEqual(alerts(), [REFUSED])
 })
 
 test('보내는 요청이 API 계약에 본문 없는 204로 있고, 무엇을 끝내는지 적혀 있다', () => {
@@ -563,3 +564,32 @@ for (const [at, name, failure] of [[-1, '모든 기기에서', ENDED], [0, '이 
   canvas.boardSaving.value.state.status = 'idle'
   view.app.unmount()
 }))
+
+test('"지우고 로그아웃"에서 지우지 못하면 로그아웃하지 않고, 창 안에서 이유와 다시 할 방법을 알린다', async () => {
+  const KEEPS = '보내지 않은 기록을 지우지 못해 로그아웃하지 않았어요. 잠시 뒤 다시 눌러 주세요.'
+  const real = outbox.clear
+  outbox.clear = async () => { throw new Error('저장소를 열 수 없음') }
+  const emitted = []
+  try {
+    const { vm } = await mount('components/OutboxLogoutDialog.vue', { onLogout: (...given) => emitted.push(given) })
+    await vm.clearThenLogout()
+    assert.deepEqual([emitted, vm.notice, vm.busy], [[], KEEPS, ''])
+    outbox.clear = real
+    await vm.clearThenLogout()
+    assert.deepEqual([emitted.length, vm.notice], [1, ''])
+  } finally { outbox.clear = real }
+  assert.ok(EN[KEEPS])
+})
+
+test('서버가 거절한 실패는 연결 이야기를 하지 않고, 서버에 닿지 못한 실패만 연결을 확인하라고 한다', async () => {
+  for (const [make, text] of [[() => reply(403), REFUSED], [() => reply(409), REFUSED], [() => Promise.reject(new TypeError('Failed to fetch')), FAILED]]) {
+    answer(REVOKE, make)
+    await agree()
+    assert.equal(everywhere.failure, text)
+    assert.ok(auth.session.userId)
+  }
+})
+
+test('로그아웃 단추 두 개를 담은 구역의 이름은 "로그아웃"이다', async () => {
+  assert.match(await render(SECTION, {}, HERE), /<div id="sign-out-title" class="section-label"[^>]*>로그아웃<\/div>/)
+})

@@ -37,7 +37,7 @@ watch(tab, (doc) => { if (doc === LICENSES && !licenses.value) loadLicenses() },
 <template>
   <div class="legal-doc-head">
     <slot :tab="tab" :edition="edition" />
-    <div class="filter">
+    <div class="filter" role="group" :aria-label="tr('문서 종류')">
       <button v-for="doc in DOCS" :key="doc" type="button" :class="{ selected: tab === doc }" :aria-pressed="tab === doc ? 'true' : 'false'" @click="tab = doc">{{ tr(doc) }}</button>
     </div>
     <!-- 머리를 주지 않은 창. 문서를 바꿀 때 누르던 단추가 움직이지 않게 아래에 둔다 -->

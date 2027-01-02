@@ -299,7 +299,7 @@
 
 | 분류 | 화면 | 근거 |
 | --- | --- | --- |
-| 고아 뷰(어디서도 import 안 됨) | `views/chat/ChatListView.vue`, `features/chat/views/ChatInbox.vue`, `views/settings/SettingsMenu.vue` | 전체 grep |
+| 고아 뷰(어디서도 import 안 됨) | `views/chat/ChatListView.vue`, `features/chat/views/ChatInbox.vue`, `views/settings/SettingsMenu.vue`(2027-01-02 삭제) | 전체 grep |
 | URL 전용 | `/auth/social`, `/system/maintenance`, `/system/permission`, `/chat/mentions`, `/chat/tags`, `/chat/room`, `/address/profile` | UI 링크 없음 |
 | 관리자 셸 안 기획 화면 | `/sitemap`, `/screens/:id` | `meta.admin` |
 | 같은 컴포넌트 여러 경로 | `UnifiedInbox` 4경로(`/mentions`, `/tags`, `/chat/mentions`, `/chat/tags`) | 라우터 |

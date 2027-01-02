@@ -107,6 +107,10 @@ defineExpose({ focusAction })
 [data-theme="dark"] .tb-toast .tb-button:focus,
 [data-theme="contrast"] .tb-toast .tb-button:focus { outline-color: var(--c-ink); }
 @keyframes tb-toast-in { from { opacity: 0; transform: translateY(var(--sp-8)); } }
+/* 대화방은 하단 탭 바로 위가 입력 줄이라 그 위로 올린다. 높이는 두 줄 입력 줄과 바깥 여백 어림(채팅 chat.css) */
+@media (max-width: 599.98px) {
+  .chat-shell ~ .tb-toast { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--sp-64) + var(--sp-64) + var(--sp-32)); }
+}
 @media (min-width: 600px) {
   .tb-toast { bottom: var(--sp-24); left: auto; max-width: calc(var(--sp-48) * 10); }
 }

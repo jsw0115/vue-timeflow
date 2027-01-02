@@ -308,3 +308,54 @@ test('주간 배치: 시간표 카드는 7일 폭을 먼저 차지하고, 모자
   assert.match(source, /\.planner-week \{ display: flex; flex-wrap: wrap;/)
   assert.doesNotMatch(source, /@media/)
 })
+
+test('주간: 이번 주를 열면 오늘 열이 보이게 가로 위치만 맞추고, 사용자가 옮긴 뒤에는 따라가지 않는다(IMP-110 ①)', async () => {
+  let items = []
+  serve({ '/api/planner/recordings': () => reply(items) })
+  date.goToday()
+  const view = await open('Weekly')
+  const box = view.find('div').find((el) => el.class === 'week-scroll')
+  // 가짜 DOM은 배치를 계산하지 않아 오늘 열의 자리를 넣어 준다
+  const head = { offsetLeft: 724, offsetWidth: 88, parentElement: { offsetLeft: 24 } }
+  let shownLeft = head.offsetLeft
+  Object.assign(box, { clientWidth: 342, scrollLeft: 0, querySelector: () => (view.find('div').some((el) => el.class === 'week-day-head today') ? { ...head, offsetLeft: shownLeft } : null) })
+  date.shift('week', 1); await tick()
+  assert.equal(box.scrollLeft, 0, '오늘이 없는 주는 처음부터 보인다')
+  date.shift('week', -1); await tick()
+  assert.equal(box.scrollLeft, 700 + 88 - 342)
+  // 자료가 들어와 열 폭이 달라지면 다시 맞춘다
+  const day = date.today.value
+  shownLeft = 812
+  items = [record('a', day, '09:00', '11:00'), record('b', day, '10:00', '12:00')]
+  await login()
+  assert.equal(box.scrollLeft, 788 + 88 - 342)
+  box.scrollLeft = 10
+  shownLeft = 900
+  items = [...items, record('c', day, '10:30', '11:30')]
+  const { useRecording } = await load('features/recording/useRecording.js')
+  await useRecording().refresh(); await tick()
+  assert.equal(box.scrollLeft, 10)
+  // 상자보다 넓은 열은 왼쪽 끝이 보인다
+  head.offsetWidth = 500
+  date.shift('week', 1); await tick()
+  date.shift('week', -1); await tick()
+  assert.equal(box.scrollLeft, 900 - 24)
+})
+
+test('주간: 기록이 끝나거나 바뀌면 옆 카드 둘을 다시 읽고, 처음 읽을 때와 진행 중일 때는 한 번만 읽는다(IMP-110 ②)', async () => {
+  let items = [record('a', THU, '09:00', '10:00', { version: 1 })]
+  serve({ '/api/planner/recordings': () => reply(items) })
+  date.openDate(THU)
+  await login()
+  await open('Weekly')
+  const { useRecording } = await load('features/recording/useRecording.js')
+  const asked = () => ['/api/stat/plan-actual', '/api/stat/execution'].map((path) => sent.filter((url) => url.startsWith(path)).length)
+  const again = async (next) => { items = next; await useRecording().refresh(); await tick(); return asked() }
+  assert.deepEqual(asked(), [1, 1])
+  const running = record('b', THU, '11:00', '12:00', { state: 'RUNNING', endedAt: null, version: 1 })
+  assert.deepEqual(await again([...items, running]), [1, 1])
+  assert.deepEqual(await again([items[0], record('b', THU, '11:00', '12:00', { version: 2 })]), [2, 2])
+  assert.deepEqual(await again([items[0], record('b', THU, '11:00', '12:00', { version: 2 })]), [2, 2])
+  assert.deepEqual(await again([record('a', THU, '09:00', '10:30', { version: 2 }), items[1]]), [3, 3])
+  assert.deepEqual(await again([items[0]]), [4, 4])
+})

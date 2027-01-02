@@ -382,7 +382,9 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
       latest = await readLog(day)
     } catch {
       if (who !== account) return false
-      stale.value = true
+      // 읽던 달이 있으면 다시 읽어, 성공한 읽기 뒤에 옛 달력 띠가 남지 않게 한다
+      if (loading) void load()
+      else stale.value = true
       tell(day, reason)
       return false
     }

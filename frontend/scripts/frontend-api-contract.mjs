@@ -569,6 +569,7 @@ const successNotes = {
 // 요청 schema와 별도로 operation에 붙이는 설명 칸(OpenAPI operation.description과 specification.md 본문)
 const singleDocNote = 'version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.'
 const operationNotes = {
+  'PUT /api/routine-records/{id}/history/{date}': '그날 기록이 없으면 version 없이 만든다. 이미 같은 값이면 그 기록을 그대로 준다. 다른 값인데 version이 없거나 지금 version과 다르면 409이고, 화면은 이력을 다시 읽는다.',
   'PUT /api/communities/{id}': '커뮤니티 이용이 제한된 방장은 공개를 비공개로만 바꿀 수 있다. 다른 값은 저장된 것과 같아야 하고 아니면 403이다.',
   'POST /api/communities/{id}/join': '커뮤니티 이용이 제한된 동안에는 승인 없이 바로 들어가는 가입과 초대 수락만, 메시지 없이 된다. 아니면 403이다.',
   'PUT /api/communities/{id}/join-requests/{userId}': '커뮤니티 이용이 제한된 방장의 처리에는 reason을 저장하지 않는다.',

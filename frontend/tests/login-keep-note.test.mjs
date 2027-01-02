@@ -34,3 +34,7 @@ test('데스크톱: 로그인이 남으면 휴대폰 앱과 같은 문구를, �
   }
   assert.ok(EN[LOST])
 })
+
+test('로그인하지 않고 홈을 둘러보는 링크가 있다', async () => {
+  assert.match(await render('views/auth/LoginView.vue', {}, '/auth/login'), /<a href="\/"[^>]*>로그인하지 않고 둘러보기<\/a>/)
+})

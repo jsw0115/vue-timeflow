@@ -24,6 +24,9 @@ const emit = defineEmits(['update:query', 'update:filters'])
 function setFilter(groupId, value) {
   emit('update:filters', { ...props.filters, [groupId]: value })
 }
+// 묶음 이름. 화면이 label을 주지 않으면 묶음 ID로 정한다
+const GROUP_NAMES = { category: '분류', state: '상태', kind: '종류', scope: '범위', type: '유형', source: '출처', sort: '정렬', space: '공간', assignee: '담당', label: '라벨', priority: '우선순위' }
+const nameOf = (group) => tr(group.label || GROUP_NAMES[group.id] || '거르기')
 function valueOf(group) {
   return props.filters[group.id] ?? group.all ?? '전체'
 }
@@ -48,13 +51,14 @@ function reset() {
         <input
           :value="query"
           :placeholder="placeholder || tr('검색')"
+          :aria-label="placeholder || tr('검색')"
           type="search"
           @input="emit('update:query', $event.target.value)"
         />
         <button v-if="query" class="person-info" type="button" :title="tr('검색어 지우기')" :aria-label="tr('검색어 지우기')" @click="emit('update:query', '')">×</button>
       </label>
 
-      <div class="filter" v-for="g in groups" :key="g.id">
+      <div class="filter" v-for="g in groups" :key="g.id" role="group" :aria-label="nameOf(g)">
         <button
           v-for="o in g.options"
           :key="o.value"

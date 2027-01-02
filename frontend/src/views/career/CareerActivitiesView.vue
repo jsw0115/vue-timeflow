@@ -22,7 +22,7 @@ import { bodyLocale, tr } from '../../store/locale'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 
 const route = useRoute()
 const router = useRouter()
@@ -57,7 +57,7 @@ function open(item = null) {
   editor.value = {
     base: item ? { ...item } : null,
     draft: {
-      title: item?.title ?? '', activityType: item?.activityType ?? 'work', date: item?.date ?? localDate(), endDate: item?.endDate ?? '',
+      title: item?.title ?? '', activityType: item?.activityType ?? 'work', date: item?.date ?? dayBoundary.today(), endDate: item?.endDate ?? '',
       experienceId: item?.experienceId ?? '', role: item?.role ?? '', skillsText: (item?.skillTags ?? []).join(', '),
       achievementsText: (item?.achievements ?? []).join('\n'), linksText: (item?.links ?? []).join('\n'), body: item?.body ?? '',
     },

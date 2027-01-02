@@ -33,13 +33,22 @@ const DETAILS = [['screen', '직전 화면'], ['appVersion', '앱 버전'], ['pl
 /** 제보에 함께 온 정보 중 값이 있는 것만 [이름, 값]으로. */
 export const ticketDetails = (ticket) => DETAILS.filter(([key]) => ticket?.[key]).map(([key, label]) => [label, String(ticket[key])])
 
+const IMAGE_MAGIC = [['image/png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]], ['image/jpeg', [0xff, 0xd8, 0xff]]]
+/** 앞 바이트로 가린 형식을 붙인다. 일부 브라우저는 형식 없는 파일을 그림으로 보이지 않는다. PNG·JPEG가 아니면 받기 실패다. */
+async function asImage(blob) {
+  const head = new Uint8Array(await blob.slice(0, 8).arrayBuffer())
+  const type = IMAGE_MAGIC.find(([, magic]) => magic.every((byte, at) => head[at] === byte))?.[0]
+  if (!type) throw new Error('불러오지 못했어요')
+  return new Blob([blob], { type })
+}
+
 /** request는 apiRequest처럼 성공 응답의 data를 돌려주고 실패하면 status를 담아 던진다. fetcher는 토큰을 붙인 fetch(authorizedFetch)다. */
 export function createSupportAdminClient({ request, fetcher }) {
   return {
     /** 스크린샷 파일. 열 때마다 감사 기록이 남는다. */
     async screenshot(fileId) {
       const response = await fetcher(`/api/admin/tickets/screenshots/${encodeURIComponent(fileId)}`)
-      if (response.ok) return response.blob()
+      if (response.ok) return asImage(await response.blob())
       throw Object.assign(new Error('불러오지 못했어요'), { status: response.status })
     },
     /** 모든 계정의 문의(ownerId 포함). */

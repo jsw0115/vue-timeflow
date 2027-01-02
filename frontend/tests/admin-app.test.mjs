@@ -83,7 +83,7 @@ test('관리자 로그인 화면에는 회원가입과 비밀번호 찾기 링�
   await router.push('/auth/login')
   const html = await renderToString(createSSRApp(RootAdmin).use(router))
   assert.match(html, /id="login-email"/)
-  assert.doesNotMatch(html, /\/auth\/signup|\/auth\/reset-password|auth-social|회원가입/)
+  assert.doesNotMatch(html, /\/auth\/signup|\/auth\/reset-password|auth-social|회원가입|둘러보기/)
   // 끝난 로그인의 안내도 사용자 앱의 것(이 브라우저의 기록)이 아니다
   assert.match(html, /로그인이 끝났어요\. 다시 로그인해 주세요\./)
   assert.doesNotMatch(html, /이 브라우저에 있는 것/)
@@ -146,4 +146,17 @@ test('관리자 개발 서버는 5174의 /api 프록시이고, 빌드는 dist-ad
   const pages = output.filter((file) => file.fileName.endsWith('.html'))
   assert.deepEqual(pages.map((file) => file.fileName), ['index.html'])
   assert.match(pages[0].source, /<script type="module" crossorigin src="\/assets\//)
+})
+
+test('좁은 화면의 메뉴 서랍은 포커스를 안에 두고, 뒤로 가기는 한 번만 등록하며, 넓어지면 닫는다', () => {
+  const shell = readFileSync(new URL('../src/AdminApp.vue', import.meta.url), 'utf8')
+  assert.match(shell, /<aside ref="sidebar"/)
+  assert.match(shell, /<button ref="hamburger" class="hamburger"/)
+  assert.doesNotMatch(shell, /useBackClose/)
+  assert.match(shell, /matchMedia\?\.\('\(max-width: 760px\)'\)/)
+})
+
+test('코드 확인 창의 설명은 어느 작업에도 맞는 글이다', () => {
+  const shell = readFileSync(new URL('../src/AdminApp.vue', import.meta.url), 'utf8')
+  assert.match(shell, /tr\('이 작업을 하려면 10분 안에 확인한 코드가 필요해요\.'\)/)
 })

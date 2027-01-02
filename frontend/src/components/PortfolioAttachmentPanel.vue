@@ -67,7 +67,7 @@ async function remove(row) {
             </div>
             <div class="attach-actions">
               <label class="attach-share">{{ tr('공개 링크에 포함') }}
-                <button type="button" role="switch" class="toggle" :class="{ on: row.shared }" :aria-checked="row.shared" :aria-label="tr('{name} 공개 링크에 포함', { name: row.name })" :aria-busy="state.busy[row.id] ? 'true' : undefined" @click="toggle(row)"><em></em></button>
+                <button type="button" role="switch" class="toggle" :class="{ on: row.shared }" :aria-checked="row.shared" :aria-label="tr('{name} 공개 링크에 포함', { name: row.name })" :aria-busy="state.busy[row.id] ? 'true' : undefined" :aria-disabled="state.busy[row.id] ? 'true' : undefined" @click="toggle(row)"><em></em></button>
                 <span v-if="row.shared" class="tag">{{ tr('공개') }}</span>
               </label>
               <button type="button" class="button-secondary" :aria-label="tr('{name} 내려받기', { name: row.name })" :aria-disabled="state.busy[row.id] ? 'true' : undefined" @click="download(row)">{{ tr('내려받기') }}</button>

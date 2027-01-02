@@ -3,6 +3,8 @@ package kr.timebar.diary.records;
 
 import kr.timebar.diary.feature.*;
 import kr.timebar.diary.common.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +15,7 @@ import java.util.*;
 @Service
 @Transactional
 public class ScheduleService {
+    private static final Logger log = LoggerFactory.getLogger(ScheduleService.class);
     private final FeatureStore store;
     private final DayPolicy days;
     @Autowired
@@ -22,7 +25,10 @@ public class ScheduleService {
         if (end.isBefore(start) || ChronoUnit.DAYS.between(start, end) > 366) FeatureInput.fail("조회 기간은 최대 367일입니다.");
         List<Map<String,Object>> result = new ArrayList<>();
         for (var event : store.all(user, FeatureType.SCHEDULE)) {
-            long span = ChronoUnit.DAYS.between(FeatureInput.date(event.get("startDate").toString()), FeatureInput.date(event.get("endDate").toString()));
+            // 날짜를 읽을 수 없는 일정은 그 행만 빼서 나머지 일정과 알림을 살린다
+            LocalDate first = readDate(event.get("startDate")), last = readDate(event.get("endDate"));
+            if (first == null || last == null) { log.warn("날짜를 읽을 수 없는 일정을 건너뜁니다. id={}", event.get("id")); continue; }
+            long span = ChronoUnit.DAYS.between(first, last);
             var overrides = RecurrenceRule.overrides(event.get("recurrence"));
             for (LocalDate day : RecurrenceRule.dates(event.get("startDate").toString(), event.get("recurrence"), start.minusDays(span), end)) {
                 var row = new LinkedHashMap<>(event); row.put("sourceId", event.get("id")); row.put("occurrenceKey", event.get("id") + ":" + day);
@@ -44,7 +50,7 @@ public class ScheduleService {
         var previous = store.optional(user, FeatureType.ROUTINE_COMPLETION, key);
         if (previous.isEmpty()) return store.create(user, FeatureType.ROUTINE_COMPLETION, key, data);
         if (previous.get().get("completed").equals(body.get("completed"))) return previous.get();
-        return store.replace(user, FeatureType.ROUTINE_COMPLETION, key, FeatureInput.version(body), data);
+        return store.replace(user, FeatureType.ROUTINE_COMPLETION, key, FeatureInput.existingVersion(body), data);
     }
     /**
      * 알림에서 바로 완료한다(PR-09). 호출한 NotificationActions.day가 알림 날짜를 사용자 시간대·하루 시작 시각 기준 오늘과 비교해 확인하므로 여기서는 미래 검사를 하지 않는다.
@@ -86,8 +92,13 @@ public class ScheduleService {
     /** 반복 규칙(없으면 요일)으로 정한 회차인지 본다. 쉬는 날 예외는 호출하는 쪽에서 따로 확인한다. */
     static boolean planned(Map<String,Object> routine, LocalDate day) {
         // 중지는 중지한 날부터, 지난 중지 기간은 그 기간만 뺀다(Q-20)
-        if (RoutineRules.paused(routine, day) || day.isBefore(FeatureInput.date(routine.get("startDate").toString()))) return false;
+        LocalDate start = readDate(routine.get("startDate"));
+        if (start == null || RoutineRules.paused(routine, day) || day.isBefore(start)) return false;
         if (routine.get("recurrence") != null && !"none".equals(FeatureInput.object(routine.get("recurrence")).get("frequency"))) return !RecurrenceRule.plannedDates(routine.get("startDate").toString(), routine.get("recurrence"), day, day).isEmpty();
-        return ((List<?>)routine.get("days")).stream().anyMatch(value -> ((Number)value).intValue() == day.getDayOfWeek().getValue() % 7);
+        return routine.get("days") instanceof List<?> weekdays && weekdays.stream().anyMatch(value -> value instanceof Number number && number.intValue() == day.getDayOfWeek().getValue() % 7);
+    }
+    /** 저장된 날짜를 읽는다. 없거나 형식이 틀리면 null이다. */
+    static LocalDate readDate(Object value) {
+        try { return FeatureInput.date(String.valueOf(value)); } catch (ApiException e) { return null; }
     }
 }

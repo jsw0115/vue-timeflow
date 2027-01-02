@@ -117,7 +117,7 @@ async function copy(text) {
     <button type="button" class="button-secondary" :aria-describedby="noAddress ? 'portfolio-no-address' : undefined" :aria-disabled="noAddress ? 'true' : undefined" :disabled="!noAddress && !canCreate" :aria-busy="busy ? 'true' : undefined" @click="create">{{ busy ? tr('만드는 중') : tr('링크 만들기') }}</button>
 
     <div v-if="created" class="portfolio-created" role="status">
-      <p><b>{{ tr('{scope} 링크를 만들었어요.', { scope: tr(scopeLabel(created.scope)) }) }}</b><template v-if="created.scope === 'link'"> {{ tr('이 주소는 지금만 보여요. 복사해 두세요.') }}</template></p>
+      <p><b>{{ created.scope === 'link' ? tr('공개 링크를 만들었어요.') : tr('전체 공개 링크를 만들었어요.') }}</b><template v-if="created.scope === 'link'"> {{ tr('이 주소는 지금만 보여요. 복사해 두세요.') }}</template></p>
       <span class="input-field"><input :value="created.href" readonly :aria-label="tr('공개 링크 주소')" @focus="$event.target.select()" /></span>
       <button type="button" class="button-text" @click="copy(created.href)">{{ tr('주소 복사') }}</button>
       <span v-if="copied" class="input-field-help">{{ copied }}</span>

@@ -877,6 +877,7 @@ describe('화면', () => {
     const plain = await shell()
     await serverEnds()
     assert.deepEqual([S.session.userId, S.sessionNotice.ended, pathOf(plain)], [undefined, true, '/auth/login'])
+    assert.equal(plain.router.currentRoute.value.query.redirect, '/admin', '다시 로그인하면 보던 화면으로 간다')
     plain.app.unmount(); views.splice(views.indexOf(plain), 1); S.sessionNotice.ended = false
     const view = await shell()
     await changing(view); await serverEnds()
@@ -957,6 +958,7 @@ describe('화면', () => {
     assert.equal(A.myTwoFactor.open, true)
     await press(view, '확인했어요')
     assert.deepEqual([pathOf(view), A.myTwoFactor.open, A.myTwoFactor.pending], ['/auth/login', false, false])
+    assert.equal(view.router.currentRoute.value.query.redirect, '/admin', '코드를 적은 뒤에 옮겨도 보던 화면을 기억한다')
   })
 
   for (const [name, back, shown] of [['다시 로그인하지 않았으면 보인다', null, true], ['다른 계정으로 로그인했으면 보이지 않는다', 'u9', false]]) test(`로그인이 끝난 뒤 늦게 온 복구 코드: ${name}`, async () => {
@@ -976,6 +978,7 @@ describe('화면', () => {
     assert.equal(A.myTwoFactor.codes.length, 10)
     await S.logout(); await flush()
     assert.deepEqual([pathOf(view), A.myTwoFactor.codes, A.myTwoFactor.open, view.text().includes(grouped(CODES[0]))], ['/auth/login', [], false, false])
+    assert.equal(view.router.currentRoute.value.query.redirect, undefined, '직접 로그아웃하면 주소를 남기지 않는다')
   })
 
   for (const [name, shown] of [['직접 로그아웃하면 지운다', false], ['서버가 끝냈으면 남는다', true]]) test(`관리자 셸이 없는 동안 로그인이 끝난 복구 코드: ${name}`, async () => {

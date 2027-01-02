@@ -357,7 +357,7 @@ const sentences = (text) => splitSentences(text).map((part) => tr(part)).join(' 
       </select>
     </label>
     <p class="form-note">{{ tr('다운로드 기간') }}</p>
-    <div class="filter" style="width: fit-content; margin: 8px 0">
+    <div class="filter" role="group" :aria-label="tr('다운로드 기간')" style="width: fit-content; margin: 8px 0">
       <button v-for="p in RETENTION_PRESETS" :key="p.days" type="button" :class="{ selected: uploadDays === p.days }" :aria-pressed="uploadDays === p.days" @click="uploadDays = p.days">{{ tr(p.label) }}</button>
     </div>
     <p v-if="uploadError" class="input-field-help" data-state="error" role="alert">{{ sentences(uploadError) }}</p>
@@ -392,7 +392,7 @@ const sentences = (text) => splitSentences(text).map((part) => tr(part)).join(' 
   <!-- 개별 기간 설정 -->
   <TbModal v-if="editing" size="sm" :title="tr('다운로드 기간 설정')" :dirty="busy !== 'retention' && draftDays !== retentionPristine" @close="closeRetention">
     <p class="form-note" style="margin-top: 0">{{ tr('‘{name}’을(를) 언제까지 내려받을 수 있게 할까요?', { name: editing.name }) }}</p>
-    <div class="filter" style="width: fit-content; margin: 8px 0">
+    <div class="filter" role="group" :aria-label="tr('다운로드 기간')" style="width: fit-content; margin: 8px 0">
       <button v-for="p in RETENTION_PRESETS" :key="p.days" type="button" :class="{ selected: draftDays === p.days }" :aria-pressed="draftDays === p.days" @click="draftDays = p.days">{{ tr(p.label) }}</button>
     </div>
     <label class="input-field">{{ tr('직접 입력(일)') }}<input type="number" min="0" max="365" v-model.number="draftDays" aria-describedby="retention-help" :aria-invalid="draftDaysError ? 'true' : undefined" /></label>
@@ -408,7 +408,7 @@ const sentences = (text) => splitSentences(text).map((part) => tr(part)).join(' 
   <!-- 일괄 기간 설정 -->
   <TbModal v-if="showBulk" :title="tr('일괄 다운로드 기간 설정')" size="sm" @close="closeBulk">
     <p class="form-note" style="margin-top: 0">{{ tr('내가 올린 파일 중 아직 받을 수 있는 파일의 기간을 한 번에 다시 설정해요. 이 화면에서 새로 올리는 파일의 기본값으로도 씁니다.') }}</p>
-    <div class="filter" style="width: fit-content; margin: 8px 0">
+    <div class="filter" role="group" :aria-label="tr('다운로드 기간')" style="width: fit-content; margin: 8px 0">
       <button v-for="p in RETENTION_PRESETS" :key="p.days" type="button" :class="{ selected: bulkDays === p.days }" :aria-pressed="bulkDays === p.days" :disabled="busy === 'bulk'" @click="bulkDays = p.days">{{ tr(p.label) }}</button>
     </div>
     <p v-if="actionError" class="input-field-help" data-state="error" role="alert">{{ tr(actionError) }}</p>
