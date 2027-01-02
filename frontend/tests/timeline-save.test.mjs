@@ -56,6 +56,16 @@ test('계획 블록은 서버 항목 전체에 날짜·시각만 덮고, 응답 
   assert.deepEqual([w.sent[1].version, w.sent[1].startTime, w.sent[1].endTime, w.sent[1].note], [3, '09:00:00', '10:00:00', '메모'])
 })
 
+test('시각만 보내면 날짜는 최신 원본을 따른다', async () => {
+  const times = { startTime: '11:00', endTime: '12:00' }
+  const event = world({ event: meeting({ startDate: '2027-01-06', endDate: '2027-01-06' }) })
+  await event.saver.save(EVENT, times)
+  assert.deepEqual([event.sent[0].startDate, event.sent[0].endDate, event.sent[0].date], ['2027-01-06', '2027-01-06', '2027-01-06 11:00'])
+  const block = world({ block: item({ date: '2027-01-05' }) })
+  await block.saver.save(BLOCK, times)
+  assert.deepEqual([block.sent[0].date, block.sent[0].startTime], ['2027-01-05', '11:00'])
+})
+
 test('반복 일정은 그 회차만 보내고 되돌리기는 이전 반복 규칙을 다시 저장한다', async () => {
   const recurrence = { frequency: 'daily', interval: 1, endMode: 'never', exceptions: [] }
   const w = world({ event: meeting({ recurrence }) })
@@ -88,7 +98,7 @@ test('참석자 일정은 확인을 거치고, 취소하면 보내지 않으며,
 
 test('결과 표: 실패마다 상태를 나누고 필요할 때만 다시 읽는다. 자동으로 다시 보내지 않는다', async () => {
   const cases = [
-    [fail(409), true, { status: 'conflict' }, 1],
+    [fail(409), true, { status: 'conflict', current: { from: '09:00', to: '10:00' } }, 1],
     [fail(409), false, { status: 'unread' }, 1],
     [fail(404), true, { status: 'gone' }, 1],
     [fail(400), true, { status: 'invalid', message: '서버 문구' }, 0],

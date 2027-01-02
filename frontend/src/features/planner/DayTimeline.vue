@@ -1,12 +1,22 @@
 <script setup>
 // 하루 타임라인: 계획(점선)과 실제(채움)를 같은 눈금에 두 줄로 그리고, 보조기술에는 시작 시각 순 목록으로 준다(COMPONENT_SPECIFICATION 10-1, DESIGN.md 4장 Plan and Actual).
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { dayBoundary } from '../records/dayBoundary.mjs'
 import { wallClock } from '../quickInput/parseQuickInput.mjs'
 import { recordingSeconds } from '../recording/recordingClient.mjs'
 import { formatMinutes, gapText } from '../stats/statsClient.mjs'
 import { categoryColor, categoryText } from '../../store/categories.js'
 import { tr } from '../../store/locale'
+import { events as allEvents, eventStore } from '../../store/appState'
+import { occurrenceLink } from '../../utils/recurrence.mjs'
+import { session } from '../auth/session.js'
+import { apiRequest } from '../auth/apiRequest.js'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbToast from '../../design-system/components/TbToast.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import PlanSheet from './PlanSheet.vue'
+import { createTimelineSaver } from './timelineSave.mjs'
+import { dragHandles, isRecurring, toMinutes } from './timelineEdit.mjs'
 
 const props = defineProps({
   date: { type: String, required: true },
@@ -24,6 +34,11 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   // 일정과 거기서 시작한 기록의 차이(dayData의 planGaps). 모르는 것이 있으면 화면이 비워 넘긴다
   gaps: { type: Array, default: () => [] },
+  // 계획 블록을 저장한 뒤의 다시 읽기(성패를 돌려준다)와 저장 응답 행 반영(dayData)
+  reloadBlocks: { type: Function, default: async () => true },
+  applyBlock: { type: Function, default: () => {} },
+  // 셸의 기록 되돌리기 토스트가 같은 자리에 떠 있는 동안 이 토스트를 숨긴다
+  toastBlocked: { type: Boolean, default: false },
 })
 // 이 화면에서 누른 기록 블록. 주소가 그대로여도(같은 블록을 다시 누름) 플래너 일간이 상세로 옮긴다
 const emit = defineEmits(['open-record'])
@@ -52,24 +67,26 @@ const view = computed(() => {
   let outside = 0
   const recordLink = (id) => ({ path: '/planner/daily', query: { date: props.date, recording: id } })
   const gapOf = new Map(props.gaps.map((gap) => ['r:' + gap.lastRecordId, gapText(gap.minutes, tr)]))
-  const add = (key, kind, from, to, title, label, { extra = '', demo = false, link, record, category = '' } = {}) => {
+  const add = (key, kind, from, to, title, label, { extra = '', demo = false, link, record, category = '', busy = false } = {}) => {
     const s = Math.max(begin, from), f = Math.min(end, to)
     // 0분 기록(시작 = 끝)은 범위 안이면 최소 높이로 그린다. 하루 시작에 꼭 맞춰 끝난 앞날 기록은 0분이 아니므로 빠진다
     if (!(f > s || (to === from && from >= begin && from < end))) { outside += 1; return }
     let said = gapOf.has(key) ? label + ', ' + gapOf.get(key) : label
     const cat = category ? categoryText(category) : ''
     if (cat) said = tr('{label}, 분류 {category}', { label: said, category: cat })
+    if (busy) said += ', ' + tr('저장 중')
     // 계획의 높이는 실제 비율이고, 실제·기록 중은 짧아도 보이게 최소 2%를 둔다
     const planned = kind === 'plan' || kind === 'block', ratio = ((f - s) / (end - begin)) * 100
     const style = { '--tl-start': ((s - begin) / (end - begin)) * 100 + '%', '--tl-span': (planned ? ratio : Math.max(2, ratio)) + '%' }
     if (cat) style['--tl-cat'] = categoryColor(category)
-    rows.push({ key, kind, from, length: to - from, title, label: tr('{label}, 열기', { label: said }), extra, demo, link, record, cat, style })
+    rows.push({ key, kind, from, length: to - from, title, label: tr('{label}, 열기', { label: said }), extra, demo, link, record, cat, busy, style })
   }
   if (showPlan.value) {
     // 로그아웃 시연 기본 일정(origin 'demo')은 "예시"로 표시한다(P7)
-    for (const e of props.events) { const from = wall(e.startDate, e.startTime), to = wall(e.endDate, e.endTime), demo = e.origin === 'demo'; add('e:' + e.occurrenceKey, 'plan', from, to, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: e.startTime, to: e.endTime, title: e.title }), { demo, category: e.category }) }
-    for (const b of props.blocks) {
-      add('b:' + b.id, 'block', wall(b.date, b.startTime), wall(b.date, b.endTime), b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }), { category: b.category })
+    for (const row of props.events) { const key = 'e:' + row.occurrenceKey, e = pendingOn(key, row), from = wall(e.startDate, e.startTime), to = wall(e.endDate, e.endTime), demo = e.origin === 'demo'; add(key, 'plan', from, to, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: e.startTime, to: e.endTime, title: e.title }), { demo, category: e.category, busy: e.busy }) }
+    for (const row of props.blocks) {
+      const key = 'b:' + row.id, b = pendingOn(key, row)
+      add(key, 'block', wall(b.date, b.startTime), wall(b.date, b.endTime), b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }), { category: b.category, busy: b.busy })
     }
   }
   if (showActual.value) {
@@ -107,6 +124,91 @@ const emptyText = computed(() => {
   if (props.filter === 'actual') return tr('이 날짜에 실제 기록이 없어요')
   return tr('이 날짜에 계획한 일과 실제 기록이 없어요')
 })
+// 계획 시트와 저장(DEC-376·377·379). 저장 중인 것은 원본(일정 ID·블록 ID)마다 하나이고 새 자리에 잠가 둔다
+const root = ref(null)
+const saving = reactive(new Map())
+const openKey = ref(''), held = ref(null), sheetError = ref(null), notice = ref(null), toast = ref(null)
+function pendingOn(rowKey, row) {
+  const entry = [...saving.values()].find((value) => value.key === rowKey)
+  return entry ? { ...row, ...entry.next, busy: true } : row
+}
+const editable = (p) => !!dragHandles({ demo: p.demo, startDate: p.startDate, endDate: p.endDate, start: toMinutes(p.startDate, p.startDate, p.startTime), end: toMinutes(p.startDate, p.endDate, p.endTime) }, { from: 0, to: 1440 })
+const plans = computed(() => {
+  const list = [
+    ...props.events.map((e) => {
+      const id = e.sourceId ?? e.id, recurring = isRecurring(e), key = 'e:' + e.occurrenceKey
+      return { key, kind: 'event', lock: 'e:' + id, id: recurring ? key : 'e:' + id, target: { kind: 'event', id, date: e.startDate }, title: e.title, category: e.category, demo: e.origin === 'demo', recurring, startDate: e.startDate, endDate: e.endDate, startTime: e.startTime, endTime: e.endTime, link: occurrenceLink(e) }
+    }),
+    ...props.blocks.map((b) => ({ key: 'b:' + b.id, kind: 'block', lock: 'b:' + b.id, id: 'b:' + b.id, target: { kind: 'block', id: b.id, date: b.date }, title: b.title, category: b.category, demo: false, recurring: false, startDate: b.date, endDate: b.date, startTime: b.startTime, endTime: b.endTime })),
+  ]
+  return new Map(list.map((p) => [p.key, { ...p, editable: editable(p), from: wall(p.startDate, p.startTime), to: wall(p.endDate, p.endTime) }]))
+})
+// 다른 곳에서 날짜가 바뀌거나 지워져도 시트는 열 때의 내용을 잃지 않는다
+const plan = computed(() => plans.value.get(openKey.value) ?? [...plans.value.values()].find((p) => p.id === held.value?.id) ?? held.value)
+watch(plan, (value) => { if (value) held.value = value })
+const overlapping = computed(() => (plan.value ? [...plans.value.values()].filter((p) => p.id !== plan.value.id && p.from < plan.value.to && p.to > plan.value.from).map((p) => ({ key: p.key, text: p.startTime + '–' + p.endTime + ' ' + p.title })) : []))
+const locked = computed(() => !!plan.value && (saving.has(plan.value.lock) || (plan.value.kind === 'event' && eventStore.isPending({ id: plan.value.target.id }))))
+function openPlan(key) {
+  const next = plans.value.get(key)
+  if (!next || saving.has(next.lock)) return
+  held.value = next; openKey.value = key; sheetError.value = null
+}
+const closeSheet = () => { openKey.value = ''; sheetError.value = null }
+const saver = createTimelineSaver({
+  userId: () => session.userId,
+  findEvent: (id) => allEvents.value.find((event) => String(event.id) === String(id)),
+  updateEvent: (record, patch) => eventStore.update(record, patch),
+  reloadEvents: async () => { await eventStore.reload(); return !eventStore.state.error },
+  findBlock: (id) => props.blocks.find((block) => block.id === id)?.item,
+  putBlock: (body) => apiRequest('/api/planner/items/' + encodeURIComponent(body.id), { method: 'PUT', body: JSON.stringify(body) }),
+  applyBlock: (row) => props.applyBlock(row),
+  reloadBlocks: async () => { const ok = await props.reloadBlocks(); await nextTick(); return ok },
+  confirm: () => tbConfirm({ title: tr('참석자가 있는 일정이에요. 시간을 바꿀까요?'), confirmLabel: tr('바꾸기') }),
+  nowWall: () => new Date(wallClock(Date.now(), dayBoundary.state.timeZone)).toISOString().slice(0, 16),
+})
+const FAILURE = { conflict: '다른 곳에서 먼저 바뀌었어요. 최신 내용을 보여요.', unread: '최신 내용을 불러오지 못했어요', gone: '이미 지워졌어요', unconfirmed: '저장됐는지 확인하지 못했어요' }
+/** 저장(또는 되돌리기) 한 번. 결과를 토스트·시트·타임라인 위 안내 가운데 한 곳에 보인다. */
+async function keep(target, next, job) {
+  const { lock, key, title, startTime, endTime } = target, owner = session.userId, date = props.date
+  if (saving.has(lock)) return
+  saving.set(lock, { key, next }); sheetError.value = null; notice.value = null
+  let result
+  try { result = await job() } finally { saving.delete(lock) }
+  if (session.userId !== owner) return
+  if (result.status === 'saved') {
+    if (openKey.value === key) closeSheet()
+    const message = owner ? tr('{title}: {date} {from}–{to}로 바꿨어요', { title, date: target.startDate, from: next.startTime, to: next.endTime }) : tr('이 브라우저에 저장했어요')
+    toast.value = { message, undo: result.undo && (() => keep({ ...target, startTime: next.startTime, endTime: next.endTime }, { startTime, endTime }, result.undo)) }
+    // 날짜를 옮겨 보고 있으면 포커스를 건드리지 않는다
+    if (props.date !== date || openKey.value) return
+    await nextTick()
+    ;(root.value?.querySelector(`[data-key="${key}"]`) ?? scroller.value)?.focus()
+    return
+  }
+  const said = result.status === 'invalid' ? result.message : FAILURE[result.status]
+  if (!said) return
+  let text = tr(said)
+  if (result.current) text += ' ' + tr('지금 저장된 시각은 {from}–{to}예요', result.current)
+  // 계획 블록을 다시 읽는 버튼은 화면의 오류 상자가 맡는다
+  const shown = { text, reload: target.kind === 'event' && (result.status === 'unread' || result.reloaded === false) }
+  if (openKey.value === key && props.date === date) sheetError.value = shown
+  else notice.value = { ...shown, text: title + ' (' + target.startDate + '): ' + text }
+}
+const savePlan = (next) => { const target = plan.value; return keep(target, next, () => saver.save(target.target, next)) }
+function undo() {
+  const run = toast.value?.undo
+  toast.value = null
+  return run?.()
+}
+async function reloadPlans() {
+  await eventStore.reload()
+  if (!eventStore.state.error) notice.value = sheetError.value = null
+}
+// 날짜를 옮기면 앞 날짜의 시트·안내를 닫는다
+watch(() => props.date, () => { closeSheet(); notice.value = null })
+// 계정이 바뀌면 앞 계정의 시트·안내·되돌리기 값을 버린다
+watch(() => session.userId, () => { openKey.value = ''; held.value = sheetError.value = notice.value = toast.value = null; saving.clear() })
+
 const KIND_CLASS = { plan: 'tl-item tl-plan', block: 'tl-item tl-plan tl-plan-block', actual: 'tl-item tl-actual', recording: 'tl-item tl-recording' }
 
 // 방금 시작한 기록만 한 번 자라고, 지금선은 시작 직후와 화면에 돌아왔을 때만 두 번 뛴다(DESIGN.md 시그니처 모션, WCAG 2.2.2)
@@ -148,21 +250,22 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 </script>
 
 <template>
-  <div class="tl" :data-filter="filter" :data-full="fullDay ? 'true' : undefined">
+  <div ref="root" class="tl" :data-filter="filter" :data-full="fullDay ? 'true' : undefined">
     <!-- 레인 머리: 색이 아니라 글자로 두 줄을 가른다. 목록 항목마다 "계획:"·"실제:"로 읽히므로 화면 읽기에서는 숨긴다 -->
     <div class="tl-heads" aria-hidden="true">
       <span v-if="showPlan" class="tl-head"><i class="tl-key tl-key-plan"></i>{{ tr('계획') }}</span>
       <span v-if="showActual" class="tl-head"><i class="tl-key tl-key-actual"></i>{{ tr('실제') }}</span>
     </div>
+    <div v-if="notice" class="tl-notice" role="alert"><span>{{ notice.text }}</span><TbButton v-if="notice.reload" variant="ghost" size="dense" @click="reloadPlans">{{ tr('다시 불러오기') }}</TbButton></div>
     <div ref="scroller" class="tl-scroll" role="region" tabindex="0" :aria-label="tr('타임라인')">
       <div class="tl-inner">
         <div class="tl-hours" aria-hidden="true"><small v-for="h in hourLabels" :key="h" class="tl-hour">{{ h }}:00</small></div>
         <div class="tl-body">
           <ol class="tl-items" :aria-label="tr('시작 시각 순 계획과 실제 기록')">
             <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="item.style" :data-grow="item.kind === 'recording' && growing ? '' : undefined" :data-cat="item.cat ? '' : undefined" @animationend="growing = false">
-              <component :is="item.link ? 'RouterLink' : 'button'" class="tl-box tl-link" :class="{ 'tl-open': !item.link }" :type="item.link ? undefined : 'button'" :to="item.link" :aria-current="undefined" @click="openRecord($event, item.record)">
+              <component :is="item.link ? 'RouterLink' : 'button'" class="tl-box tl-link" :class="{ 'tl-open': !item.link }" :type="item.link ? undefined : 'button'" :to="item.link" :aria-current="undefined" :data-key="item.link ? undefined : item.key" :aria-disabled="item.busy ? 'true' : undefined" @click="item.link ? openRecord($event, item.record) : openPlan(item.key)">
                 <span class="sr-only">{{ item.label }}</span>
-                <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><b>{{ item.title }}</b><small v-if="item.cat" class="tl-tag">{{ item.cat }}</small><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
+                <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><small v-if="item.busy" class="tl-tag">{{ tr('저장 중') }}</small><b>{{ item.title }}</b><small v-if="item.cat" class="tl-tag">{{ item.cat }}</small><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
               </component>
             </li>
           </ol>
@@ -172,6 +275,8 @@ watch(() => [props.date, props.fullDay], scrollToNow)
         <div v-if="now" :key="pulse" class="tl-now" :data-pulse="pulse > 0 ? '' : undefined" aria-hidden="true" :style="now.style"><span class="tl-now-time">{{ now.text }}</span></div>
       </div>
     </div>
+    <TbToast :open="!!toast && !toastBlocked" :message="toast?.message ?? ''" :action="toast?.undo ? { label: tr('되돌리기') } : null" @action="undo" @close="toast = null" @lost-focus="scroller?.focus()" />
+    <PlanSheet :open="!!openKey" :plan="plan" :others="overlapping" :locked="locked" :error="sheetError" :now-minutes="nowMinutes" @close="closeSheet" @save="savePlan" @open="openPlan" @reload="reloadPlans" />
     <ul v-if="gapLines.length" class="tl-gaps"><li v-for="line in gapLines" :key="line.key" :aria-hidden="line.read ? 'true' : undefined">{{ line.text }}</li></ul>
   </div>
 </template>
@@ -210,7 +315,7 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 /* 링크·버튼이 블록을 가득 채운다. 포커스 선은 잘리지 않게 안쪽에, 잉크 채움 위에서도 보이게 글자색으로 그린다 */
 .tl-box { flex: 1 1 auto; min-width: 0; padding: var(--sp-2) var(--sp-8); color: inherit; text-decoration: none; }
 .tl-item:focus-within { z-index: 103; }
-.tl-open { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; }
+.tl-open { display: flex; flex-direction: column; align-items: flex-start; width: 100%; line-height: inherit; text-align: left; }
 .tl-link:focus { outline: 2px solid currentColor; outline-offset: calc(var(--sp-2) * -1); border-radius: var(--r-4); }
 .tl-link:focus:not(:focus-visible) { outline: none; }
 [data-pointer="mouse"] .tl-link:focus { outline: none; }
@@ -243,6 +348,8 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 .tl-tag { color: var(--c-muted); }
 /* 차이는 탓하지 않는 중립 글자다(DESIGN.md 1장 P6) */
 .tl-gaps { display: grid; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; color: var(--c-muted); font-size: var(--t-label-size); line-height: var(--t-label-line); overflow-wrap: anywhere; }
+/* 저장 실패는 토스트가 아니라 타임라인 위에 남긴다 */
+.tl-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); color: var(--c-danger); font-size: var(--t-label-size); line-height: var(--t-label-line); overflow-wrap: anywhere; }
 .tl-empty { position: absolute; top: var(--sp-8); left: var(--sp-12); right: var(--sp-12); margin: 0; color: var(--c-muted); font-size: var(--t-label-size); line-height: var(--t-label-line); }
 /* 지금선 = 2px 신호색 + 원형 머리 + 시각. 실제 채움을 지날 때 구분되게 위아래 1px canvas 띠(모든 모드) */
 .tl-now {

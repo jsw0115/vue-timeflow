@@ -1,7 +1,8 @@
 // 타임라인에서 계획을 만들고 고치는 화면 동작을 검사한다(DEC-376~379).
-import test, { before, after } from 'node:test'
+import test, { before, after, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { h, nextTick } from 'vue'
+import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
 
 before(startSsr)
 after(stopSsr)
@@ -43,4 +44,165 @@ test('타임라인에서 연 만들기 창은 저장 뒤 화면을 옮기지 않
     assert.equal('stay' in events.value[0], false)
     assert.equal(events.value[0].startTime, '09:00')
   }
+})
+
+const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 1)) }
+const server = { sent: [], reply: null }
+const original = globalThis.fetch, doc = globalThis.document
+let view = null
+afterEach(async () => {
+  view?.app.unmount(); view = null
+  const { session } = await load('features/auth/session.js')
+  session.userId = ''; session.accessToken = ''; await settle()
+  globalThis.fetch = original; globalThis.document = doc; server.sent = []; server.reply = null
+})
+/** 로그인하고 answers(경로·메서드·본문)로 답하는 서버를 둔다 */
+async function signIn(reply) {
+  server.reply = reply
+  globalThis.fetch = async (url, options = {}) => {
+    const at = new URL(String(url), 'http://x'), method = options.method ?? 'GET', body = options.body ? JSON.parse(options.body) : null
+    if (method !== 'GET') server.sent.push({ method, path: at.pathname, body })
+    const [status, data] = await server.reply(method, at.pathname, body)
+    return new Response(JSON.stringify({ success: status < 400, data, message: '서버 문구' }), { status, headers: { 'Content-Type': 'application/json' } })
+  }
+  const { session } = await load('features/auth/session.js')
+  session.accessToken = 't'; session.userId = 'u' + Math.random(); await settle()
+  return session
+}
+const blockRow = (over = {}) => ({ id: 7, version: 1, type: 'TASK', title: '보고서', category: '업무', date: DAY, startTime: '13:00:00', endTime: '14:00:00', status: 'TODO', note: '메모', ...over })
+const shownBlock = (row) => ({ id: row.id, title: row.title, date: row.date, startTime: row.startTime.slice(0, 5), endTime: row.endTime.slice(0, 5), category: row.category, item: row })
+const text = (el) => el.text + el.kids.map(text).join('')
+/** DayTimeline을 그리고 시트·토스트 자리에 넘어간 값을 잡는다 */
+async function timeline(props) {
+  globalThis.document = { visibilityState: 'visible', activeElement: null, body: null, addEventListener() {}, removeEventListener() {} }
+  const seen = {}
+  const capture = (name) => ({ inheritAttrs: false, setup: (_, { attrs }) => () => { seen[name] = { ...attrs }; return null } })
+  const TbButton = { setup: (_, { slots }) => () => h('button', slots.default?.()) }
+  view = await drawn(DT, { date: DAY, fullDay: true, ...props }, { PlanSheet: capture('sheet'), TbToast: capture('toast'), TbButton, RouterLink: capture('link') })
+  const button = (name) => view.find('button').find((el) => text(el).includes(name) && el.class?.includes('tl-open'))
+  return { seen, button, open: async (name) => { button(name).on.click({}); await nextTick() }, notice: () => view.find('div').filter((el) => el.class === 'tl-notice').map(text).join(''), sheet: () => seen.sheet, toast: () => seen.toast }
+}
+const TIMES = { startTime: '15:00', endTime: '16:00' }
+
+test('블록을 누르면 시트가 열리고, 저장하면 응답 행을 반영한 뒤 토스트의 되돌리기가 응답 version으로 저장한다', async () => {
+  await signIn((method, path, body) => [200, method === 'PUT' ? { ...body, version: body.version + 1 } : []])
+  const applied = [], s = await timeline({ blocks: [shownBlock(blockRow())], applyBlock: (row) => applied.push(row), reloadBlocks: async () => false })
+  await s.open('보고서')
+  assert.equal(s.sheet().open, true)
+  assert.deepEqual([s.sheet().plan.editable, s.sheet().plan.startTime], [true, '13:00'])
+  await s.sheet().onSave(TIMES); await nextTick()
+  assert.deepEqual(server.sent[0], { method: 'PUT', path: '/api/planner/items/7', body: { ...blockRow(), startTime: '15:00', endTime: '16:00' } })
+  assert.equal(applied[0].version, 2)
+  assert.equal(s.sheet().open, false)
+  assert.deepEqual([s.toast().open, s.toast().message, s.toast().action.label], [true, `보고서: ${DAY} 15:00–16:00로 바꿨어요`, '되돌리기'])
+  await s.toast().onAction(); await settle()
+  assert.deepEqual([server.sent[1].body.version, server.sent[1].body.startTime, server.sent[1].body.note], [2, '13:00:00', '메모'])
+})
+
+test('저장이 거절되면 시트 안에 문구를 남기고 토스트를 띄우지 않는다', async () => {
+  await signIn((method) => (method === 'PUT' ? [400, null] : [200, []]))
+  const s = await timeline({ blocks: [shownBlock(blockRow())] })
+  await s.open('보고서'); await s.sheet().onSave(TIMES); await nextTick()
+  assert.deepEqual([s.sheet().open, s.sheet().error.text, s.toast().open], [true, '서버 문구', false])
+})
+
+test('저장 중에는 새 시각으로 잠가 두고, 그사이 시트를 닫았으면 실패 문구를 타임라인 위에 둔다', async () => {
+  let release
+  await signIn((method) => (method === 'PUT' ? new Promise((resolve) => { release = () => resolve([409, null]) }) : [200, []]))
+  const s = await timeline({ blocks: [shownBlock(blockRow())] })
+  await s.open('보고서')
+  const saved = s.sheet().onSave(TIMES); await settle()
+  assert.match(text(s.button('보고서')), /15:00–16:00.*저장 중/)
+  assert.equal(s.button('보고서')['aria-disabled'], 'true')
+  assert.equal(s.sheet().locked, true)
+  s.sheet().onClose(); await nextTick()
+  await s.open('보고서'); assert.equal(s.sheet().open, false, '저장 중인 블록은 열지 않는다')
+  release(); await saved; await nextTick()
+  assert.match(s.notice(), /보고서 \(2026-12-18\): 다른 곳에서 먼저 바뀌었어요\. 최신 내용을 보여요\. 지금 저장된 시각은 13:00–14:00예요/)
+})
+
+test('계정이 바뀌면 떠 있는 토스트를 닫고 되돌리기를 보내지 않는다', async () => {
+  const session = await signIn((method, path, body) => [200, method === 'PUT' ? { ...body, version: 2 } : []])
+  const s = await timeline({ blocks: [shownBlock(blockRow())] })
+  await s.open('보고서'); await s.sheet().onSave(TIMES); await nextTick()
+  const act = s.toast().onAction
+  session.userId = 'other'; await nextTick()
+  assert.equal(s.toast().open, false)
+  await act(); assert.equal(server.sent.length, 1)
+})
+
+test('셸 토스트가 떠 있으면 타임라인 토스트를 숨긴다', async () => {
+  await signIn((method, path, body) => [200, method === 'PUT' ? { ...body, version: 2 } : []])
+  const s = await timeline({ blocks: [shownBlock(blockRow())], toastBlocked: true })
+  await s.open('보고서'); await s.sheet().onSave(TIMES); await nextTick()
+  assert.equal(s.toast().open, false)
+})
+
+test('겹치는 두 계획은 시각이 같아도 시트 목록으로 모두 연다', async () => {
+  const s = await timeline({ events: [event('a', '09:00', '10:00'), event('b', '09:00', '10:00')] })
+  await s.open('일정 a')
+  assert.deepEqual(s.sheet().others.map((o) => o.text), ['09:00–10:00 일정 b'])
+  s.sheet().onOpen(s.sheet().others[0].key); await nextTick()
+  assert.equal(s.sheet().plan.title, '일정 b')
+  assert.deepEqual(s.sheet().others.map((o) => o.text), ['09:00–10:00 일정 a'])
+})
+
+const SHEET = 'features/planner/PlanSheet.vue'
+const plan = (over = {}) => ({ id: 'e:1', kind: 'event', target: { kind: 'event', id: 1, date: DAY }, title: '회의', category: '업무', demo: false, recurring: false, editable: true, startDate: DAY, endDate: DAY, startTime: '09:00', endTime: '10:00', link: '/events?id=1', ...over })
+
+test('시트는 종류에 따라 입력·반복 안내·일정 열기·기록 시작을 보인다', async () => {
+  const show = (props) => render(SHEET, { open: true, plan: plan(), ...props })
+  const own = await show({ nowMinutes: 600 })
+  assert.equal((own.match(/type="time"/g) ?? []).length, 2)
+  assert.match(own, /일정 열기/); assert.doesNotMatch(own, /이 회차만|겹치는 다른 계획|이 계획으로 기록 시작/, '로그아웃이면 기록 시작이 없다')
+  assert.match(await show({ plan: plan({ recurring: true }) }), /이 회차만 바뀌어요/)
+  const demo = await show({ plan: plan({ demo: true, editable: false }) })
+  assert.match(demo, /예시/); assert.doesNotMatch(demo, /type="time"/)
+  const block = await show({ plan: plan({ kind: 'block', link: undefined }) })
+  assert.match(block, /블록/); assert.doesNotMatch(block, /일정 열기/)
+  assert.match(await show({ others: [{ key: 'b:1', text: '09:00–10:00 초안' }] }), /겹치는 다른 계획[\s\S]*09:00–10:00 초안/)
+  await signIn(() => [200, []])
+  assert.match(await show({ nowMinutes: 600 }), /이 계획으로 기록 시작/)
+  assert.doesNotMatch(await show({ nowMinutes: null }), /이 계획으로 기록 시작/)
+})
+
+test('시트의 시각 입력은 종료가 시작 뒤일 때만 분 단위 그대로 보낸다', async () => {
+  const { vm } = await mount(SHEET, { open: true, plan: plan() })
+  const sent = []
+  // 서버 렌더의 emit은 받는 쪽이 없어 입력 검사 결과만 본다
+  vm.times.from = '11:00'; vm.times.to = '11:00'; vm.submit()
+  assert.equal(vm.rangeError, '종료 시각은 시작 이후로 정해주세요')
+  vm.times.to = '11:07'; vm.submit(); sent.push(vm.rangeError)
+  assert.deepEqual(sent, [''])
+})
+
+test('이 계획으로 기록 시작: 일정은 원본 ID를 출처로, 블록은 출처 없이 보내고, 기록 중이면 새로 시작하지 않는다', async () => {
+  let active = null
+  await signIn((method, path, body) => [200, path === '/api/planner/recordings/start' ? { id: 'r1', title: body.title, state: 'RUNNING', startedAt: new Date().toISOString(), pauses: [], version: 0 } : { active, serverTime: new Date().toISOString() }])
+  for (const [over, source] of [[{}, { sourceKind: 'schedule', sourceId: '1' }], [{ kind: 'block' }, {}]]) {
+    const { vm } = await mount(SHEET, { open: true, plan: plan(over), nowMinutes: 600 })
+    await vm.record()
+    const { requestId, timeZone, title, ...rest } = server.sent.at(-1).body
+    assert.deepEqual(rest, source)
+    assert.equal(vm.recordNote, '')
+  }
+  active = { id: 'r0', title: '앞 기록', state: 'RUNNING', startedAt: new Date().toISOString(), pauses: [] }
+  const { vm } = await mount(SHEET, { open: true, plan: plan(), nowMinutes: 600 })
+  await vm.record()
+  assert.equal(vm.recordNote, '이미 기록 중이에요')
+  assert.equal(server.sent.length, 2)
+})
+
+test('로그아웃 일정은 이 브라우저 목록에 저장하고 되돌리면 앞 시각이 돌아온다', async () => {
+  const { events } = await load('store/appState.js'), before = events.value
+  const row = { id: 91, title: '로컬 회의', startDate: DAY, startTime: '09:00', endDate: DAY, endTime: '10:00', time: '09:00', date: DAY + ' 09:00' }
+  events.value = [row]
+  try {
+    const s = await timeline({ events: [event(91, '09:00', '10:00', { title: '로컬 회의' })] })
+    await s.open('로컬 회의'); await s.sheet().onSave(TIMES); await nextTick()
+    assert.deepEqual([events.value[0].startTime, events.value[0].time, events.value[0].date], ['15:00', '15:00', DAY + ' 15:00'])
+    assert.equal(s.toast().message, '이 브라우저에 저장했어요')
+    await s.toast().onAction()
+    assert.deepEqual([events.value[0].startTime, events.value[0].date], ['09:00', DAY + ' 09:00'])
+  } finally { events.value = before }
 })
