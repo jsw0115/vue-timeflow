@@ -4958,6 +4958,7 @@ export const EN = {
   "다른 곳에서 이 달을 확정했어요.": "This month was confirmed elsewhere.",
   "적던 내용은 그대로 있어요. 확정을 해제하면 바로 저장하고, 그 사이 항목이 달라졌으면 비교해서 골라요.": "Your entries are still here. Unlocking saves them right away, or lets you compare if the items changed.",
   "최신 내용 보기": "View latest",
+  "{label}, 분류 {category}": "{label}, category {category}",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

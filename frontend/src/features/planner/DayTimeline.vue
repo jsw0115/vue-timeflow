@@ -5,7 +5,7 @@ import { dayBoundary } from '../records/dayBoundary.mjs'
 import { wallClock } from '../quickInput/parseQuickInput.mjs'
 import { recordingSeconds } from '../recording/recordingClient.mjs'
 import { formatMinutes, gapText } from '../stats/statsClient.mjs'
-import { occurrenceLink } from '../../utils/recurrence.mjs'
+import { categoryColor, categoryText } from '../../store/categories.js'
 import { tr } from '../../store/locale'
 
 const props = defineProps({
@@ -52,18 +52,24 @@ const view = computed(() => {
   let outside = 0
   const recordLink = (id) => ({ path: '/planner/daily', query: { date: props.date, recording: id } })
   const gapOf = new Map(props.gaps.map((gap) => ['r:' + gap.lastRecordId, gapText(gap.minutes, tr)]))
-  const add = (key, kind, from, to, title, label, { extra = '', demo = false, link, record } = {}) => {
+  const add = (key, kind, from, to, title, label, { extra = '', demo = false, link, record, category = '' } = {}) => {
     const s = Math.max(begin, from), f = Math.min(end, to)
     // 0분 기록(시작 = 끝)은 범위 안이면 최소 높이로 그린다. 하루 시작에 꼭 맞춰 끝난 앞날 기록은 0분이 아니므로 빠진다
     if (!(f > s || (to === from && from >= begin && from < end))) { outside += 1; return }
-    const said = gapOf.has(key) ? label + ', ' + gapOf.get(key) : label
-    rows.push({ key, kind, from, title, label: link ? tr('{label}, 열기', { label: said }) : said, extra, demo, link, record, style: { '--tl-start': ((s - begin) / (end - begin)) * 100 + '%', '--tl-span': Math.max(2, ((f - s) / (end - begin)) * 100) + '%' } })
+    let said = gapOf.has(key) ? label + ', ' + gapOf.get(key) : label
+    const cat = category ? categoryText(category) : ''
+    if (cat) said = tr('{label}, 분류 {category}', { label: said, category: cat })
+    // 계획의 높이는 실제 비율이고, 실제·기록 중은 짧아도 보이게 최소 2%를 둔다
+    const planned = kind === 'plan' || kind === 'block', ratio = ((f - s) / (end - begin)) * 100
+    const style = { '--tl-start': ((s - begin) / (end - begin)) * 100 + '%', '--tl-span': (planned ? ratio : Math.max(2, ratio)) + '%' }
+    if (cat) style['--tl-cat'] = categoryColor(category)
+    rows.push({ key, kind, from, length: to - from, title, label: tr('{label}, 열기', { label: said }), extra, demo, link, record, cat, style })
   }
   if (showPlan.value) {
     // 로그아웃 시연 기본 일정(origin 'demo')은 "예시"로 표시한다(P7)
-    for (const e of props.events) { const from = wall(e.startDate, e.startTime), to = wall(e.endDate, e.endTime), demo = e.origin === 'demo'; add('e:' + e.occurrenceKey, 'plan', from, to, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: e.startTime, to: e.endTime, title: e.title }), { demo, link: occurrenceLink(e) }) }
+    for (const e of props.events) { const from = wall(e.startDate, e.startTime), to = wall(e.endDate, e.endTime), demo = e.origin === 'demo'; add('e:' + e.occurrenceKey, 'plan', from, to, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: e.startTime, to: e.endTime, title: e.title }), { demo, category: e.category }) }
     for (const b of props.blocks) {
-      add('b:' + b.id, 'block', wall(b.date, b.startTime), wall(b.date, b.endTime), b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }))
+      add('b:' + b.id, 'block', wall(b.date, b.startTime), wall(b.date, b.endTime), b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }), { category: b.category })
     }
   }
   if (showActual.value) {
@@ -81,7 +87,11 @@ const view = computed(() => {
       add('r:' + live.id, 'recording', from, Math.max(from, wallClock(props.nowMs, zone)), live.title, tr(live.state === 'PAUSED' ? '일시정지: {title}, {time} 경과' : '기록 중: {title}, {time} 경과', { title: live.title, time }), { link: recordLink(live.id), record: live.id })
     }
   }
-  return { items: rows.sort((a, b) => a.from - b.from), outside }
+  rows.sort((a, b) => a.from - b.from)
+  // 겹치는 계획은 짧은 것이 위다. 목록(<ol>) 순서는 그대로 두고 쌓는 순위만 준다(1~99, 지금선 아래)
+  rows.filter((row) => row.kind === 'plan' || row.kind === 'block').sort((a, b) => b.length - a.length)
+    .forEach((row, index) => { row.style['--tl-z'] = Math.min(99, index + 1) })
+  return { items: rows, outside }
 })
 const items = computed(() => view.value.items)
 // 차이는 블록 높이와 상관없이 읽히게 상자 아래에 한 줄씩 둔다. 같은 말을 읽어 줄 블록이 그려져 있을 때만 화면 읽기에서 숨긴다
@@ -149,10 +159,10 @@ watch(() => [props.date, props.fullDay], scrollToNow)
         <div class="tl-hours" aria-hidden="true"><small v-for="h in hourLabels" :key="h" class="tl-hour">{{ h }}:00</small></div>
         <div class="tl-body">
           <ol class="tl-items" :aria-label="tr('시작 시각 순 계획과 실제 기록')">
-            <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="item.style" :data-grow="item.kind === 'recording' && growing ? '' : undefined" @animationend="growing = false">
-              <component :is="item.link ? 'RouterLink' : 'div'" class="tl-box" :class="{ 'tl-link': item.link }" :to="item.link" :aria-current="undefined" @click="openRecord($event, item.record)">
+            <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="item.style" :data-grow="item.kind === 'recording' && growing ? '' : undefined" :data-cat="item.cat ? '' : undefined" @animationend="growing = false">
+              <component :is="item.link ? 'RouterLink' : 'button'" class="tl-box tl-link" :class="{ 'tl-open': !item.link }" :type="item.link ? undefined : 'button'" :to="item.link" :aria-current="undefined" @click="openRecord($event, item.record)">
                 <span class="sr-only">{{ item.label }}</span>
-                <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><b>{{ item.title }}</b><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
+                <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><b>{{ item.title }}</b><small v-if="item.cat" class="tl-tag">{{ item.cat }}</small><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
               </component>
             </li>
           </ol>
@@ -180,7 +190,8 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 .tl-scroll:focus:not(:focus-visible) { outline: none; }
 [data-pointer="mouse"] .tl-scroll:focus { outline: none; }
 [data-theme="contrast"] .tl-scroll:focus-visible { outline-width: calc(var(--sp-2) + 1px); }
-.tl-inner { position: relative; display: flex; height: calc(var(--sp-32) * 15); }
+/* 안쪽 z-index(계획 순위 1~99, 지금선 101, 기록 중 글자 102, 포커스 103)가 밖으로 번지지 않게 가둔다 */
+.tl-inner { position: relative; display: flex; height: calc(var(--sp-32) * 15); isolation: isolate; }
 .tl[data-full="true"] .tl-inner { height: calc(var(--sp-32) * 24); }
 .tl-hours { flex: none; display: grid; grid-auto-rows: var(--sp-32); width: var(--sp-48); padding-right: var(--sp-8); color: var(--c-muted); font-size: var(--t-caption-size); line-height: var(--t-caption-line); font-variant-numeric: tabular-nums; text-align: right; }
 .tl-body {
@@ -196,9 +207,10 @@ watch(() => [props.date, props.fullDay], scrollToNow)
   font-size: var(--t-label-size); line-height: var(--t-label-line);
   transition: background-color var(--dur-state) var(--ease-standard), border-color var(--dur-state) var(--ease-standard), color var(--dur-state) var(--ease-standard);
 }
-/* 링크가 블록을 가득 채운다. 포커스 선은 잘리지 않게 안쪽에, 잉크 채움 위에서도 보이게 글자색으로 그린다 */
+/* 링크·버튼이 블록을 가득 채운다. 포커스 선은 잘리지 않게 안쪽에, 잉크 채움 위에서도 보이게 글자색으로 그린다 */
 .tl-box { flex: 1 1 auto; min-width: 0; padding: var(--sp-2) var(--sp-8); color: inherit; text-decoration: none; }
-.tl-item:focus-within { z-index: 1; }
+.tl-item:focus-within { z-index: 103; }
+.tl-open { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; }
 .tl-link:focus { outline: 2px solid currentColor; outline-offset: calc(var(--sp-2) * -1); border-radius: var(--r-4); }
 .tl-link:focus:not(:focus-visible) { outline: none; }
 [data-pointer="mouse"] .tl-link:focus { outline: none; }
@@ -208,8 +220,10 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 .tl[data-filter="all"] .tl-plan { right: calc(50% + var(--sp-2)); }
 .tl[data-filter="all"] .tl-actual, .tl[data-filter="all"] .tl-recording { left: calc(50% + var(--sp-2)); }
 /* 계획 = 점선 윤곽(DESIGN.md 2장 값 1.5px) + 옅은 채움, 글자 ink. 고대비는 2px */
-.tl-plan { border-width: 1.5px; border-style: dashed; border-color: var(--c-plan); background: var(--c-plan-fill); color: var(--c-ink); }
+.tl-plan { z-index: var(--tl-z); border-width: 1.5px; border-style: dashed; border-color: var(--c-plan); background: var(--c-plan-fill); color: var(--c-ink); }
 [data-theme="contrast"] .tl-plan, [data-theme="contrast"] .tl-key-plan { border-width: var(--sp-2); }
+/* 분류 막대(DEC-379). 이름은 블록 글자와 접근 이름에도 있다 */
+.tl-plan[data-cat] { border-left: var(--sp-4) solid var(--tl-cat); }
 /* 실제 = 실선 ink 채움 */
 .tl-actual { border: 0; background: var(--c-ink); color: var(--c-on-ink); }
 /* 기록 중 = 옅은 신호색 + 왼쪽 2px 선. 시작 직후에도 글자 한 줄이 보이고 아래 끝을 넘지 않는다. 멈추면 실제 블록 색으로 정착한다 */
@@ -218,7 +232,7 @@ watch(() => [props.date, props.fullDay], scrollToNow)
   border-left: 2px solid var(--c-signal); background: var(--c-signal-tint); color: var(--c-ink);
 }
 /* 최소 높이 블록은 지금선 아래까지 내려간다. 글자만 선 위에 둬서 선이 글자를 긋지 않게 한다 */
-.tl-recording .tl-text { position: relative; z-index: 1; background: var(--c-signal-tint); }
+.tl-recording .tl-text { position: relative; z-index: 102; background: var(--c-signal-tint); }
 /* 좁은 폭의 최소 높이 블록은 한 줄만 보인다. 제목을 먼저 두고 "기록 중"을 다음 줄로 보낸다(막대가 상태를 알린다) */
 @media (max-width: 599.98px) { .tl-recording .tl-text b { order: -1; } }
 .tl-item[data-grow] { animation: tl-grow var(--dur-enter) var(--ease-standard); }
@@ -232,7 +246,7 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 .tl-empty { position: absolute; top: var(--sp-8); left: var(--sp-12); right: var(--sp-12); margin: 0; color: var(--c-muted); font-size: var(--t-label-size); line-height: var(--t-label-line); }
 /* 지금선 = 2px 신호색 + 원형 머리 + 시각. 실제 채움을 지날 때 구분되게 위아래 1px canvas 띠(모든 모드) */
 .tl-now {
-  position: absolute; top: var(--tl-now); left: var(--sp-48); right: 0; height: var(--sp-2); margin-top: -1px;
+  position: absolute; top: var(--tl-now); left: var(--sp-48); right: 0; z-index: 101; height: var(--sp-2); margin-top: -1px;
   background: var(--c-signal); box-shadow: 0 -1px 0 var(--c-canvas), 0 1px 0 var(--c-canvas); pointer-events: none;
 }
 .tl-now::before { content: ""; position: absolute; left: calc(var(--sp-4) * -1); top: 50%; width: var(--sp-8); height: var(--sp-8); margin-top: calc(var(--sp-4) * -1); border-radius: var(--r-full); background: var(--c-signal); }
