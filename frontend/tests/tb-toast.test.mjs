@@ -147,3 +147,15 @@ test('styles use tokens only: hex 없음, px은 1·2만, --z-toast, 600px 분기
   // 전역 p 규칙(styles.css)의 본문색은 잉크 바탕에서 읽히지 않는다
   assert.match(css, /\.tb-toast-message \{[^}]*color:\s*inherit;[^}]*font-size:\s*inherit;[^}]*line-height:\s*inherit;/)
 })
+
+test('600 미만 대화방에서는 입력 줄 위에 뜨고, 높이는 토큰으로만 정한다', () => {
+  const css = parse(read(TOAST)).descriptor.styles[0].content
+  const narrow = css.match(/@media \(max-width: 599\.98px\) \{\s*\.chat-shell ~ \.tb-toast \{ bottom: (calc\([^;]+\)); \}\s*\}/)
+  assert.ok(narrow, '대화방 규칙')
+  assert.match(narrow[1], /var\(--tabbar-h\) \+ env\(safe-area-inset-bottom\)/)
+  assert.doesNotMatch(narrow[1], /\dpx/)
+  // 알림이 본문 뒤의 형제일 때만 걸리는 선택자다
+  const shell = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
+  assert.match(shell, /<\/main>[\s\S]*<TbToast ref="undoToast"/)
+  assert.match(shell, /<main id="main-content"[^>]*'chat-shell': isChat/)
+})
