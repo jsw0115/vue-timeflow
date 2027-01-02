@@ -618,7 +618,7 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 | email | string | 예 | email |
 | password | string | 예 | 기능 규약 참조 |
 
-성공 응답은 두 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자와, 서버 설정에 상관없이 인증 앱을 등록한 일반 사용자는 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전 관리자)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다.
+성공 응답은 두 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자와, 서버 설정에 상관없이 인증 앱을 등록한 일반 사용자는 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전 관리자)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다. 같은 접속 주소에서 10분에 50번 실패하면 429이고, 성공한 로그인은 세지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

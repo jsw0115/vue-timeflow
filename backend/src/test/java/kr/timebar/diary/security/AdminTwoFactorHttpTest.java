@@ -104,6 +104,7 @@ class AdminTwoFactorHttpTest {
 
     @Autowired MockMvc mvc;
     @Autowired kr.timebar.diary.auth.SignupLimiter signupLimiter;
+    @Autowired kr.timebar.diary.auth.AuthController authController;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
@@ -151,6 +152,7 @@ class AdminTwoFactorHttpTest {
         String email = UUID.randomUUID() + "@example.test";
         // 한 시험에서 20번 넘게 가입한다
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(authController, "loginFailures"), "tries", new java.util.HashMap<>());
         assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true), null).status());
         return users.findByEmail(email).orElseThrow();
     }

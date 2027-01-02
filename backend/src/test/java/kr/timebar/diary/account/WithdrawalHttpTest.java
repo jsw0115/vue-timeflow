@@ -75,6 +75,7 @@ class WithdrawalHttpTest {
 
     @Autowired MockMvc mvc;
     @Autowired kr.timebar.diary.auth.SignupLimiter signupLimiter;
+    @Autowired kr.timebar.diary.auth.AuthController authController;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
@@ -93,6 +94,7 @@ class WithdrawalHttpTest {
     }
     @BeforeEach void clean() {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(authController, "loginFailures"), "tries", new java.util.HashMap<>());
         for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "account_recovery", "login_throttle", "admin_totp", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
     @AfterEach void restoreClock() { clock(Clock.systemUTC()); }

@@ -37,6 +37,7 @@ public class AuthController {
     private final UserRepository users;
     private final UserRoleStore roles;
     private final SignupLimiter signupLimiter;
+    private final SignupLimiter loginFailures = new SignupLimiter(50, "로그인 시도가 너무 많았어요. 10분 뒤에 다시 해 주세요.");
 
     public AuthController(AuthService authService, UserRepository users, UserRoleStore roles, SignupLimiter signupLimiter) {
         this.authService = authService;
@@ -57,7 +58,9 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         Cookie device = WebUtils.getCookie(currentRequest(), DEVICE_COOKIE);
+        loginFailures.check(clientAddress());
         var result = authService.login(request, device == null ? null : device.getValue());
+        loginFailures.forget(clientAddress());
         // 코드를 확인해야 하는 계정은 확인표만 받는다. 아직 로그인이 아니라 기기 표시가 없다
         if (result.getValue() == null) return ResponseEntity.ok(ApiResponse.ok(result.getKey()));
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, deviceCookie(result.getValue())).body(ApiResponse.ok(result.getKey(), "로그인되었습니다."));

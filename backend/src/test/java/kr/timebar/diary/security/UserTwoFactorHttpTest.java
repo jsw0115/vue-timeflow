@@ -82,6 +82,7 @@ class UserTwoFactorHttpTest {
 
     @Autowired MockMvc mvc;
     @Autowired SignupLimiter signupLimiter;
+    @Autowired kr.timebar.diary.auth.AuthController authController;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
@@ -102,6 +103,7 @@ class UserTwoFactorHttpTest {
     @BeforeEach void clean() {
         properties.setEnabled(true);
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(authController, "loginFailures"), "tries", new java.util.HashMap<>());
         for (String table : List.of("mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_session", "account_recovery", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 

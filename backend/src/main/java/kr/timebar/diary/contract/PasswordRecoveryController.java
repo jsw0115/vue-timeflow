@@ -17,7 +17,7 @@ import java.util.Map;
 @RequestMapping("/api")
 public class PasswordRecoveryController {
     private final PasswordRecoveryService service;
-    private final SignupLimiter limiter = new SignupLimiter("재설정 요청이 너무 많았어요. 10분 뒤에 다시 해 주세요.");
+    private final SignupLimiter limiter = new SignupLimiter(20, "재설정 요청이 너무 많았어요. 10분 뒤에 다시 해 주세요.");
     public PasswordRecoveryController(PasswordRecoveryService service) { this.service = service; }
 
     @GetMapping("/user/password-reset-code")

@@ -95,6 +95,7 @@ test('재설정 코드는 로그인해서 받고, 재설정은 토큰 없이 부
 })
 
 test('로그인 응답은 관리자 확인 단계를, 2단계 요청은 본문과 응답 필드를 적는다', () => {
+  assert.ok(api.paths['/api/auth/login'].post.responses['429'])
   const login = api.components.schemas.LoginResponse.properties
   assert.deepEqual(login.twoFactor?.anyOf[0].enum, ['code', 'setup'])
   assert.ok(login.challenge)

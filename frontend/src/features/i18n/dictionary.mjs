@@ -3901,6 +3901,7 @@ export const EN = {
   "개인정보 처리방침에 동의해주세요.": "Please agree to the Privacy Policy.",
   "로그아웃되었습니다.": "You've signed out.",
   "로그인 시도가 너무 많아 잠시 후 다시 시도해주세요.": "Too many sign-in attempts. Please try again in a moment.",
+  "로그인 시도가 너무 많았어요. 10분 뒤에 다시 해 주세요.": "Too many sign-in attempts. Try again in 10 minutes.",
   "로그인되었습니다.": "You're signed in.",
   "리프레시 토큰이 필요합니다.": "A refresh token is required.",
   "비밀번호는 8~72자여야 합니다.": "Passwords must be 8–72 characters.",

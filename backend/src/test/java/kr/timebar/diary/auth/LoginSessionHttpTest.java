@@ -75,6 +75,7 @@ class LoginSessionHttpTest {
 
     @Autowired MockMvc mvc;
     @Autowired SignupLimiter signupLimiter;
+    @Autowired AuthController authController;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
@@ -92,6 +93,7 @@ class LoginSessionHttpTest {
 
     @BeforeEach void clean() {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(authController, "loginFailures"), "tries", new java.util.HashMap<>());
         clock(Clock.systemDefaultZone());
         userAgent = null;
         for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "account_recovery", "login_throttle", "admin_totp", "admin_recovery_code", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
@@ -824,6 +826,17 @@ class LoginSessionHttpTest {
         var again = call(HttpMethod.DELETE, "/api/user/sessions", me.access(), null);
         assertEquals(401, again.status());
         assertNull(again.setCookie(), "끝난 로그인에는 주지 않는다");
+    }
+
+    @Test void oneAddressIsAskedToWaitAfterFiftyFailedLogins() throws Exception {
+        var me = member();
+        for (int i = 0; i < 50; i++) assertEquals(401, login("nobody" + i + "@example.test", PASSWORD, null).status());
+
+        var waiting = login(me.email(), PASSWORD, me.device());
+
+        assertEquals(429, waiting.status());
+        assertEquals("로그인 시도가 너무 많았어요. 10분 뒤에 다시 해 주세요.", waiting.message());
+        succeeds(call(HttpMethod.GET, "/api/user/profile", me.access(), null));
     }
 
     @Test void theMarkerOpensNoApi() throws Exception {
