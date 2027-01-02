@@ -1749,7 +1749,6 @@ export const EN = {
   "이 시간대로 바꾸기": "Use this time zone",
   "하루의 기준 저장하기": "Save day boundary",
   "하루의 기준을 계정에 저장했어요.": "Saved the day boundary to your account.",
-  "이 기기의 로그인": "Sign-in on this device",
   "{email} 계정으로 로그인했어요.": "Signed in as {email}.",
   "로그아웃하는 중": "Signing out",
   "이 기기에서 로그아웃": "Sign out on this device",

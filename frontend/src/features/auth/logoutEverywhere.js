@@ -24,7 +24,9 @@ export async function logoutEverywhere(clear, owner = session.userId) {
     if (session.userId) { await apiRequest('/api/user/sessions', { method: 'DELETE' }); failure = '' }
   } catch (error) {
     // 시간 초과와 5xx는 서버가 끊었는지 모른다. 이미 끊겼어도 다시 눌러서 잃을 것은 없다
-    if (session.userId) failure = error.status >= 500 && !error.notApplied ? UNKNOWN : '모든 기기에서 로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+    // 4xx는 서버의 거절이라 연결 이야기를 하지 않는다. notApplied는 보내기 전에 멈춘 것이다
+    const refused = error.status >= 400 && error.status < 500 && !error.notApplied
+    if (session.userId) failure = refused ? '모든 기기에서 로그아웃하지 못했어요. 잠시 뒤 다시 시도해 주세요.' : error.status >= 500 && !error.notApplied ? UNKNOWN : '모든 기기에서 로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
   }
   unanswered.delete(mine)
   // 스스로 로그아웃한 것이라, 답보다 로그인이 먼저 끝나며 보관한 글도 남기지 않는다(DEC-343)
