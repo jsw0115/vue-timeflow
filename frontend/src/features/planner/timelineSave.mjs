@@ -6,7 +6,7 @@ import { overrideFor } from '../../utils/recurrence.mjs'
 
 /**
  * target은 { kind: 'event'|'block', id, date(회차 날짜) }, next는 { startTime, endTime, startDate?, endDate? }다. 날짜를 빼면 최신 원본의 날짜를 둔다.
- * 결과의 status: saved(undo 함수 또는 null)·cancelled·stale·auth·conflict(current)·unread·gone·invalid(message)·unconfirmed(reloaded).
+ * 결과의 status: saved(undo 함수 또는 null)·cancelled·stale·auth·conflict(current)·unread·gone·missing·invalid(message)·unconfirmed(reloaded).
  */
 export function createTimelineSaver({ userId, findEvent, updateEvent, reloadEvents, findBlock, putBlock, applyBlock, reloadBlocks, confirm, nowWall }) {
   const find = (target) => (target.kind === 'event' ? findEvent(target.id) : findBlock(target.id))
@@ -48,7 +48,8 @@ export function createTimelineSaver({ userId, findEvent, updateEvent, reloadEven
   async function save(target, next) {
     const owner = userId()
     let source = find(target), confirmed = false
-    if (!source) return { status: 'gone' }
+    // 계획 블록 목록은 이 날짜 것만이라, 없으면 지워졌는지 옮겨졌는지 알 수 없다
+    if (!source) return { status: target.kind === 'block' ? 'missing' : 'gone' }
     if (target.kind === 'block') {
       const values = { date: next.startDate ?? source.date, startTime: next.startTime, endTime: next.endTime }
       return write(target, source, values, { date: source.date, startTime: source.startTime, endTime: source.endTime }, true)

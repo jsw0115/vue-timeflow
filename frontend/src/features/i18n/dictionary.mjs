@@ -4964,6 +4964,7 @@ export const EN = {
   "다른 곳에서 먼저 바뀌었어요. 최신 내용을 보여요.": "It was changed elsewhere. Showing the latest.",
   "최신 내용을 불러오지 못했어요": "Couldn't load the latest version",
   "이미 지워졌어요": "It has already been deleted",
+  "이 날짜에 없어요": "It is not on this date",
   "저장됐는지 확인하지 못했어요": "Couldn't confirm whether it was saved",
   "지금 저장된 시각은 {from}–{to}예요": "The saved time is now {from}–{to}",
   "종료 시각은 시작 이후로 정해주세요": "End time must be after the start",

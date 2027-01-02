@@ -73,6 +73,12 @@ async function signIn(reply) {
 const blockRow = (over = {}) => ({ id: 7, version: 1, type: 'TASK', title: '보고서', category: '업무', date: DAY, startTime: '13:00:00', endTime: '14:00:00', status: 'TODO', note: '메모', ...over })
 const shownBlock = (row) => ({ id: row.id, title: row.title, date: row.date, startTime: row.startTime.slice(0, 5), endTime: row.endTime.slice(0, 5), category: row.category, item: row })
 const text = (el) => el.text + el.kids.map(text).join('')
+/** 일정 하나를 돌려주고 PUT은 실패하는 서버. readable이 거짓이면 일정 읽기도 실패한다 */
+const serverEvents = (over, readable = () => true) => (method, path) => {
+  if (method === 'PUT') return [500, null]
+  if (path !== '/api/schedules') return [200, []]
+  return readable() ? [200, { items: [{ title: '일정 ' + over.id, startTime: '09:00', endDate: over.startDate, endTime: '10:00', version: 1, ...over }], total: 1 }] : [500, null]
+}
 /** DayTimeline을 그리고 시트·토스트 자리에 넘어간 값을 잡는다 */
 async function timeline(props) {
   globalThis.document = { visibilityState: 'visible', activeElement: null, body: null, addEventListener() {}, removeEventListener() {} }
@@ -220,6 +226,8 @@ test('저장 중인 입력은 읽기 전용이라 포커스를 지키고, 안내
 test('시트에 적던 시각은 목록을 다시 읽어도 남고, 다른 계획으로 바꾸면 새로 채운다', async () => {
   const doc = globalThis.document
   globalThis.document = { activeElement: null, body: null, addEventListener() {}, removeEventListener() {} }
+  // v-model의 갱신 훅이 보는 전역
+  globalThis.Document ??= class {}; globalThis.ShadowRoot ??= class {}
   const TbBottomSheet = { setup: (_, { slots }) => () => h('section', slots.default?.()) }
   const sheet = await drawn(SHEET, { open: true, plan: plan() }, { TbBottomSheet, TbButton: { render: () => null }, TbField: { render: () => null }, RouterLink: { render: () => null } })
   try {
@@ -231,12 +239,6 @@ test('시트에 적던 시각은 목록을 다시 읽어도 남고, 다른 계�
     await show(plan({ id: 'b:1', kind: 'block', startTime: '14:00', endTime: '15:00' }))
     assert.deepEqual([vm.times.from, vm.times.to], ['14:00', '15:00'])
   } finally { sheet.app.unmount(); globalThis.document = doc }
-})
-
-test('겹치는 계획의 긴 제목은 줄을 바꿔 시트 폭 안에 남는다', () => {
-  const source = readFileSync(new URL('../src/' + SHEET, import.meta.url), 'utf8')
-  assert.match(source, /\.plan-sheet \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
-  assert.match(source, /\.plan-sheet-others \.tb-button \{[^}]*white-space: normal/)
 })
 
 const held = () => { let release; return { wait: new Promise((resolve) => { release = resolve }), release: () => release() } }
@@ -261,6 +263,54 @@ test('저장이 끝나면 블록으로 포커스를 돌리되, 화면 밖 다른
   assert.ok(document.activeElement === outside, '바깥 포커스는 그대로다')
 })
 
+test('같은 항목을 다시 저장하기 시작하면 앞 저장의 되돌리기 토스트를 닫는다', async () => {
+  let gate = null
+  await signIn(async (method, path, body) => { if (method !== 'PUT') return [200, []]; await gate?.wait; return [200, { ...body, version: body.version + 1 }] })
+  const s = await timeline({ blocks: [shownBlock(blockRow())] })
+  await s.open('보고서'); await s.sheet().onSave(TIMES); await nextTick()
+  assert.equal(s.toast().open, true)
+  gate = held()
+  await s.open('보고서')
+  const saved = s.sheet().onSave({ startTime: '17:00', endTime: '18:00' }); await settle()
+  assert.equal(s.toast().open, false)
+  gate.release(); await saved
+})
+
+test('저장 결과 404·못 읽음·확인 못 함은 시트에 각각의 문구를 남기고, 다시 불러오기는 일정 실패에만 있다', async () => {
+  const rows = [
+    [404, {}, /^이미 지워졌어요$/, false],
+    [500, {}, /^저장됐는지 확인하지 못했어요$/, false],
+    [409, { reloadBlocks: async () => false }, /^최신 내용을 불러오지 못했어요$/, false],
+  ]
+  for (const [status, props, said, reload] of rows) {
+    await signIn((method) => (method === 'PUT' ? [status, null] : [200, []]))
+    const s = await timeline({ blocks: [shownBlock(blockRow())], ...props })
+    await s.open('보고서'); await s.sheet().onSave(TIMES); await nextTick()
+    assert.match(s.sheet().error.text, said, String(status))
+    assert.equal(s.sheet().error.reload, reload)
+    assert.deepEqual([s.sheet().open, s.toast().open], [true, false])
+    view.app.unmount(); view = null
+  }
+  let reads = 0
+  await signIn(serverEvents({ id: 5, startDate: DAY }, () => reads++ === 0))
+  await (await load('store/appState.js')).eventStore.reload()
+  const s = await timeline({ events: [event(5, '09:00', '10:00')] })
+  await s.open('일정 5'); await s.sheet().onSave(TIMES); await settle()
+  assert.deepEqual([s.sheet().error.text, s.sheet().error.reload], ['저장됐는지 확인하지 못했어요', true])
+})
+
+test('참석자 확인에서 취소하면 요청이 없고 시트가 그대로다', async () => {
+  await signIn(serverEvents({ id: 6, startDate: '2999-01-01', attendeeIds: ['u2'] }))
+  await (await load('store/appState.js')).eventStore.reload()
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+  const s = await timeline({ events: [event(6, '09:00', '10:00')] })
+  await s.open('일정 6')
+  const saved = s.sheet().onSave(TIMES); await settle()
+  assert.equal(confirmState.opts.title, '참석자가 있는 일정이에요. 시간을 바꿀까요?')
+  confirmState.resolve(false); await saved; await nextTick()
+  assert.deepEqual([server.sent.length, s.sheet().open, s.sheet().error, s.toast().open], [0, true, null, false])
+})
+
 /** PlanSheet를 실제 입력·버튼과 함께 그린다 */
 async function sheetView(props) {
   globalThis.document = { activeElement: null, body: null, addEventListener() {}, removeEventListener() {} }
@@ -282,4 +332,18 @@ test('시트는 손대지 않은 시각만 새 값을 따라가고 고친 시각
   s.vm.times.from = '08:00'; s.vm.times.to = '11:30'
   await s.set('plan', plan({ startTime: '12:00', endTime: '13:00' }))
   assert.deepEqual([s.vm.times.from, s.vm.times.to], ['08:00', '11:30'], '앞 값과 다르게 둔 입력은 남는다')
+})
+
+test('범위 오류는 종료 입력으로, 다시 불러오기는 시트 본문으로 포커스를 옮긴다', async () => {
+  const s = await sheetView({ error: { text: '최신 내용을 불러오지 못했어요', reload: true } })
+  s.vm.times.to = '08:00'; s.vm.submit()
+  assert.ok(document.activeElement === view.inputs()[1], '종료 입력')
+  view.find('button').find((el) => text(el).includes('다시 불러오기')).on.click({})
+  assert.ok(document.activeElement?.class === 'plan-sheet', '시트 본문')
+})
+
+test('겹치는 계획의 긴 제목은 줄을 바꿔 시트 폭 안에 남는다', () => {
+  const source = readFileSync(new URL('../src/' + SHEET, import.meta.url), 'utf8')
+  assert.match(source, /\.plan-sheet \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
+  assert.match(source, /\.plan-sheet-others \.tb-button \{[^}]*white-space: normal/)
 })

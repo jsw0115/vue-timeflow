@@ -166,12 +166,14 @@ const saver = createTimelineSaver({
   confirm: () => tbConfirm({ title: tr('참석자가 있는 일정이에요. 시간을 바꿀까요?'), confirmLabel: tr('바꾸기') }),
   nowWall: () => new Date(wallClock(Date.now(), dayBoundary.state.timeZone)).toISOString().slice(0, 16),
 })
-const FAILURE = { conflict: '다른 곳에서 먼저 바뀌었어요. 최신 내용을 보여요.', unread: '최신 내용을 불러오지 못했어요', gone: '이미 지워졌어요', unconfirmed: '저장됐는지 확인하지 못했어요' }
+const FAILURE = { conflict: '다른 곳에서 먼저 바뀌었어요. 최신 내용을 보여요.', unread: '최신 내용을 불러오지 못했어요', gone: '이미 지워졌어요', missing: '이 날짜에 없어요', unconfirmed: '저장됐는지 확인하지 못했어요' }
 /** 저장(또는 되돌리기) 한 번. 결과를 토스트·시트·타임라인 위 안내 가운데 한 곳에 보인다. */
 async function keep(target, next, job) {
   const { lock, key, title, startTime, endTime } = target, owner = session.userId, date = props.date
   if (saving.has(lock)) return
   saving.set(lock, { key, next }); sheetError.value = null; notice.value = null
+  // 같은 항목의 앞 되돌리기는 이 저장이 끝나기 전에 쓸 수 없다
+  if (toast.value?.lock === lock) toast.value = null
   let result
   try { result = await job() } finally { saving.delete(lock) }
   if (session.userId !== owner) return
@@ -179,15 +181,15 @@ async function keep(target, next, job) {
     const closedSheet = openKey.value === key
     if (closedSheet) closeSheet()
     const message = owner ? tr('{title}: {date} {from}–{to}로 바꿨어요', { title, date: target.startDate, from: next.startTime, to: next.endTime }) : tr('이 브라우저에 저장했어요')
-    toast.value = { message, undo: result.undo && (() => keep({ ...target, startTime: next.startTime, endTime: next.endTime }, { startTime, endTime }, result.undo)) }
+    toast.value = { lock, message, undo: result.undo && (() => keep({ ...target, startTime: next.startTime, endTime: next.endTime }, { startTime, endTime }, result.undo)) }
     // 날짜를 옮겨 보고 있으면 포커스를 건드리지 않는다
     if (props.date !== date || openKey.value) return
     await nextTick()
-    ;(root.value?.querySelector(`[data-key="${key}"]`) ?? scroller.value)?.focus()
-    return
     // 그사이 다른 곳에 치고 있으면 포커스를 가져오지 않는다. 이 저장이 시트를 닫았거나 body·타임라인 안일 때만 옮긴다
     const at = document.activeElement
     if (!closedSheet && at && at !== document.body && !(root.value?.contains(at) && !at.closest?.('.tb-toast'))) return
+    ;(root.value?.querySelector(`[data-key="${key}"]`) ?? scroller.value)?.focus()
+    return
   }
   const said = result.status === 'invalid' ? result.message : FAILURE[result.status]
   if (!said) return

@@ -123,11 +123,12 @@ export function useDayData(date) {
   const blockRows = ref([])
   // 못 읽은 것을 계획이 없는 것으로 보이지 않게 상태를 따로 알린다: loading·ready·error
   const blocksStatus = ref('ready')
-  let asks = 0, owner = session.userId
+  let asks = 0, owner = session.userId, newest = null
   // 다음 날 새벽의 블록도 이 날 것이면 두 날짜를 읽는다(IMP-052 (2))
   const crossesMidnight = computed(() => dayBoundary.state.startHour > 0)
-  /** 성패를 돌려준다. 실패하면 같은 계정의 앞 값을 남기고, 더 새 호출에 밀린 호출은 실패가 아니다. */
-  async function reloadBlocks() {
+  /** 성패를 돌려준다. 실패하면 같은 계정의 앞 값을 남기고, 더 새 호출에 밀린 호출은 가장 새 읽기의 결과를 돌려준다. */
+  const reloadBlocks = () => (newest = readBlocks())
+  async function readBlocks() {
     const asked = ++asks
     // 계정이 바뀌면 새 응답을 기다리기 전에 앞 계정의 블록부터 지운다
     if (owner !== session.userId) { owner = session.userId; blockRows.value = [] }
@@ -137,7 +138,7 @@ export function useDayData(date) {
     const dates = crossesMidnight.value ? [date.value, nextDate.value] : [date.value]
     try { rows = (await Promise.all(dates.map((d) => rescheduleClient.blocks(d)))).flatMap((list) => list ?? []) } catch { /* 앞 값을 남긴다 */ }
     // 날짜나 계정이 바뀐 뒤 늦게 온 응답은 버린다
-    if (asked !== asks) return true
+    if (asked !== asks) return newest
     if (rows) blockRows.value = rows
     blocksStatus.value = rows ? 'ready' : 'error'
     return !!rows

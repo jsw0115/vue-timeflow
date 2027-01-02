@@ -45,11 +45,13 @@ watch([() => props.open, () => props.plan?.id, () => props.plan?.startTime, () =
 
 function submit() {
   if (props.locked) return
-  if (!times.from || !times.to || times.to <= times.from) { rangeError.value = tr('종료 시각은 시작 이후로 정해주세요'); return }
+  if (!times.from || !times.to || times.to <= times.from) { rangeError.value = tr('종료 시각은 시작 이후로 정해주세요'); endInput.value?.focus(); return }
   rangeError.value = ''
   if (times.from === props.plan.startTime && times.to === props.plan.endTime) { emit('close'); return }
   emit('save', { startTime: times.from, endTime: times.to })
 }
+// 다시 읽기에 성공하면 누른 버튼이 사라지므로 본문으로 먼저 옮긴다
+function reload() { body.value?.focus(); emit('reload') }
 async function record() {
   if (starting.value) return
   const { title, kind, target } = props.plan, owner = session.userId
@@ -72,10 +74,10 @@ async function record() {
       <p v-if="plan.category" class="plan-sheet-cat" :style="{ '--tl-cat': categoryColor(plan.category) }">{{ categoryText(plan.category) }}</p>
       <form v-if="plan.editable" class="plan-sheet-form" novalidate @submit.prevent="submit">
         <TbField v-slot="field" :label="tr('시작 시각')"><input :id="field.id" v-model="times.from" type="time" :readonly="locked" /></TbField>
-        <TbField v-slot="field" :label="tr('종료 시각')" :error="rangeError || undefined"><input :id="field.id" v-model="times.to" type="time" :readonly="locked" :aria-describedby="field.describedby" :aria-invalid="field.invalid ? 'true' : undefined" /></TbField>
+        <TbField v-slot="field" :label="tr('종료 시각')" :error="rangeError || undefined"><input :id="field.id" ref="endInput" v-model="times.to" type="time" :readonly="locked" :aria-describedby="field.describedby" :aria-invalid="field.invalid ? 'true' : undefined" /></TbField>
         <TbButton type="submit" variant="primary" :loading="locked">{{ tr('저장') }}</TbButton>
       </form>
-      <div v-if="error" class="plan-sheet-error" role="alert"><span>{{ error.text }}</span><TbButton v-if="error.reload" variant="ghost" size="dense" @click="emit('reload')">{{ tr('다시 불러오기') }}</TbButton></div>
+      <div v-if="error" class="plan-sheet-error" role="alert"><span>{{ error.text }}</span><TbButton v-if="error.reload" variant="ghost" size="dense" @click="reload">{{ tr('다시 불러오기') }}</TbButton></div>
       <p v-if="plan.recurring" class="plan-sheet-note">{{ tr('이 회차만 바뀌어요. 전체를 바꾸려면 일정을 열어 주세요.') }}</p>
       <section v-if="others.length" class="plan-sheet-others">
         <h3>{{ tr('겹치는 다른 계획') }}</h3>
@@ -96,7 +98,9 @@ async function record() {
 .plan-sheet-when { font-variant-numeric: tabular-nums; }
 .plan-sheet-cat { padding-left: var(--sp-8); border-left: var(--sp-4) solid var(--tl-cat); }
 /* 320px에서는 위아래로 쌓인다 */
-.plan-sheet-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-12); width: 100%; }
+.plan-sheet-form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-12); width: 100%; }
+/* 입력 라벨 높이만큼 내려 입력과 나란히 둔다. 아래 오류 글자가 늘어도 입력 높이는 그대로다 */
+.plan-sheet-form > .tb-button { margin-top: calc(var(--t-label-line) + var(--sp-12)); }
 .plan-sheet-form .tb-field { flex: 1 1 calc(var(--sp-48) * 3); }
 .plan-sheet-form input { width: 100%; min-height: var(--hit-min); padding: 0 var(--sp-12); border: 1px solid var(--c-line-strong); border-radius: var(--r-6); background: var(--c-surface); color: var(--c-ink); font-size: max(1rem, var(--t-body-size)); }
 .plan-sheet-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); color: var(--c-danger); }
@@ -104,6 +108,6 @@ async function record() {
 .plan-sheet-others { width: 100%; }
 .plan-sheet-others h3 { margin: 0 0 var(--sp-4); font-size: var(--t-label-size); line-height: var(--t-label-line); }
 .plan-sheet-others ul { margin: 0; padding: 0; list-style: none; }
+.plan-sheet-others .tb-button { max-width: 100%; height: auto; white-space: normal; text-align: left; }
 .plan-sheet-link { display: inline-flex; align-items: center; min-height: var(--hit-min); }
 </style>
-.plan-sheet-others .tb-button { max-width: 100%; height: auto; white-space: normal; text-align: left; }

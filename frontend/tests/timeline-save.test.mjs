@@ -84,6 +84,12 @@ test('원본이나 그 회차가 없으면 보내지 않고 지워짐으로 알�
   assert.equal(none.sent.length + skipped.sent.length, 0)
 })
 
+test('계획 블록이 이 날짜 목록에 없으면 지워졌다고 말하지 않는다', async () => {
+  const w = world({ block: null })
+  assert.equal((await w.saver.save(BLOCK, NEXT)).status, 'missing')
+  assert.equal(w.sent.length, 0)
+})
+
 test('참석자 일정은 확인을 거치고, 취소하면 보내지 않으며, 거친 저장에는 되돌리기가 없다', async () => {
   const attended = () => meeting({ attendeeIds: ['u2'] })
   const no = world({ event: attended(), answer: false })
