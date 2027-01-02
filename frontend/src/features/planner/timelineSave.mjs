@@ -56,11 +56,14 @@ export function createTimelineSaver({ userId, findEvent, updateEvent, reloadEven
     }
     const full = () => ({ startDate: source.startDate, endDate: source.endDate, ...next })
     if (needsAttendeeConfirm(source, full(), { userId: owner, nowWall: nowWall() })) {
+      const when = () => JSON.stringify([source.startDate, source.endDate, timesOf(target)]), asked = when()
       if (!(await confirm())) return { status: 'cancelled' }
       confirmed = true
       if (userId() !== owner) return { status: 'stale' }
       source = find(target)
       if (!source) return { status: 'gone' }
+      // 묻는 동안 다른 곳에서 바뀐 날짜·시각은 덮지 않는다
+      if (when() !== asked) return { status: 'conflict', current: timesOf(target) }
     }
     let patch
     if (isRecurring(source)) {

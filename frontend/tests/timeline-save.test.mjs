@@ -136,3 +136,16 @@ test('저장 중 계정이 바뀌면 결과를 버린다', async () => {
   assert.deepEqual(await asked.saver.save(EVENT, NEXT), { status: 'stale' })
   assert.equal(asked.sent.length, 0)
 })
+
+test('참석자 확인을 기다리는 동안 날짜나 시각이 바뀌면 보내지 않고 충돌로 알린다', async () => {
+  for (const change of [{ startDate: '2027-01-09', endDate: '2027-01-09' }, { startTime: '14:00', endTime: '15:00' }]) {
+    const w = world({ event: meeting({ attendeeIds: ['u2'] }) })
+    w.onAsk = () => { w.event = { ...w.event, version: 4, ...change } }
+    const result = await w.saver.save(EVENT, { startTime: '09:00', endTime: '10:30' })
+    assert.deepEqual([w.asked, result.status, result.current, w.sent.length], [1, 'conflict', { from: w.event.startTime, to: w.event.endTime }, 0])
+  }
+  const w = world({ event: meeting({ attendeeIds: ['u2'] }) })
+  w.onAsk = () => { w.event = { ...w.event, version: 4, title: '새 제목' } }
+  assert.equal((await w.saver.save(EVENT, NEXT)).status, 'saved')
+  assert.deepEqual([w.sent[0].title, w.sent[0].version], ['새 제목', 4])
+})
