@@ -7,7 +7,7 @@ import { passwordProblem } from './passwordPolicy.mjs'
 import TwoFactorField from './TwoFactorField.vue'
 import { CODE_REFUSALS, codeBody, emptyCodeText } from './twoFactor.mjs'
 
-const UNKNOWN = '결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.'
+const UNKNOWN = '결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 다시 시도해 주세요.'
 const SAME_AS_TEMPORARY = '임시 비밀번호와 다른 비밀번호를 정해 주세요.'
 defineOptions({ inheritAttrs: false }) // data-initial-focus는 첫 칸이 받는다
 defineProps({ busy: { type: Boolean, default: false } })

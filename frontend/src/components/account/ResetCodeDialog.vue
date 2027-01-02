@@ -2,7 +2,7 @@
 // 현재 비밀번호를 확인하고 재설정 코드를 한 번 보이는 창(DEC-346). 비밀번호와 코드는 이 창의 변수에만 있다가 닫히면 사라진다. 계정이 바뀌면 부모가 :key로 없앤다.
 import { nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import { accountTwoFactor, loadAccountTwoFactor } from '../../features/account/accountTwoFactor.mjs'
-import { issueResetCode } from '../../features/account/resetCode.mjs'
+import { issueResetCode, issueUnsure } from '../../features/account/resetCode.mjs'
 import { CODE_REFUSALS, codeBody, emptyCodeText } from '../../features/auth/twoFactor.mjs'
 import TwoFactorField from '../../features/auth/TwoFactorField.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
@@ -37,11 +37,12 @@ async function focusError() {
   if (errors.password) passwordEl.value?.focus()
   else if (errors.code) codeEl.value?.focus()
 }
-function refuse({ status, message }) {
+function refuse(error) {
+  const { message } = error
   if (PASSWORD_REFUSALS.includes(message)) errors.password = message
   else if (CODE_REFUSALS.includes(message)) { asked.value = true; errors.code = message }
-  // 답을 모르면 서버가 예전 코드를 이미 지웠을 수 있다. 503은 서버가 하지 않은 것이다
-  else errors.form = !status || (status >= 500 && status !== 503) ? '코드를 받았는지 확인하지 못했어요. 예전 코드는 이미 쓸 수 없을 수 있으니 다시 받아 주세요.' : message
+  // 답을 모르면 서버가 예전 코드를 이미 지웠을 수 있다
+  else errors.form = issueUnsure(error) ? '코드를 받았는지 확인하지 못했어요. 예전 코드는 이미 쓸 수 없을 수 있으니 다시 받아 주세요.' : message
 }
 async function submit() {
   if (busy.value) return

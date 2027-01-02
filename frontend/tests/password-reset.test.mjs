@@ -11,7 +11,7 @@ import { EN } from '../src/features/i18n/dictionary.mjs'
 const EMAIL = 'me@example.test', CODE = 'FAKE-CODE-ABCD-2345', TEMP = 'FAKE-TEMP-ABCD-2345', NEXT = 'fake-next-2', APP = '123456', CHALLENGE = 'fake-challenge-1'
 const RESET = '/api/auth/password-reset', TEMPORARY = '/api/auth/password-reset/temporary', LOGIN = '/api/auth/login'
 const REFUSED = '이메일 또는 재설정 코드가 맞지 않아요.', SAME = '임시 비밀번호와 다른 비밀번호를 정해 주세요.', ENDED = '로그인을 이어갈 수 없어요. 비밀번호부터 다시 입력해 주세요.'
-const UNKNOWN = '결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.'
+const UNKNOWN = '결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 다시 시도해 주세요.'
 const WRONG_APP = '이미 쓴 코드예요. 앱의 숫자가 바뀌면 새 코드를 입력해 주세요.', LIMITED = '재설정 요청이 너무 많았어요. 10분 뒤에 다시 해 주세요.'
 const SEND = '비밀번호 바꾸기', NEW_TITLE = '새 비밀번호를 정해 주세요.'
 

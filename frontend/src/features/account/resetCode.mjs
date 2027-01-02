@@ -22,9 +22,15 @@ export async function loadResetCode() {
   const data = await apiRequest(PATH).catch(() => null)
   if (mine === turn) Object.assign(resetCode, blank(), typeof data?.issued === 'boolean' ? { status: 'ready', issued: data.issued, changedAt: data.changedAt } : { status: 'error' })
 }
+/** 발급의 실패를 보고, 서버가 발급했는지 모르면 true. 답이 없거나 깨졌거나 서버 오류다. 503은 서버가 하지 않은 것이다. */
+export const issueUnsure = ({ status }) => !status || status < 400 || (status >= 500 && status !== 503)
 /** 코드를 받는다. 예전 코드는 못 쓰게 된다. 그사이 계정이 바뀌었으면 null이고, 실패하면 던진다. */
 export async function issueResetCode(body) {
-  const owner = session.userId, { resetCode: code } = await apiRequest(PATH, { method: 'POST', body: JSON.stringify(body) })
+  const owner = session.userId
+  const { resetCode: code } = await apiRequest(PATH, { method: 'POST', body: JSON.stringify(body) }).catch((error) => {
+    if (owner === session.userId && issueUnsure(error)) void loadResetCode()
+    throw error
+  })
   if (owner !== session.userId) return null
   void loadResetCode()
   return code

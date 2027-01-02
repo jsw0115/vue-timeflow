@@ -8,7 +8,7 @@ import LegalDocument from '../../../components/LegalDocument.vue'
 import ResetCodeValue from '../../../components/account/ResetCodeValue.vue'
 import TbButton from '../../../design-system/components/TbButton.vue'
 import TbModal from '../../../design-system/components/TbModal.vue'
-import { issueResetCode } from '../../account/resetCode.mjs'
+import { issueResetCode, issueUnsure } from '../../account/resetCode.mjs'
 import { inApp, login, onDesktop, signup } from '../session'
 import { passwordProblem } from '../passwordPolicy.mjs'
 import { tr } from '../../../store/locale'
@@ -56,9 +56,11 @@ async function submit() {
     return
   }
   // 방금 넣은 비밀번호로 재설정 코드를 받는다. 받지 못해도 가입은 끝났고, 보안 · 계정에서 다시 받을 수 있다(DEC-346)
-  resetCode.value = await issueResetCode({ currentPassword: form.password }).catch(() => null)
+  let unsure = false
+  resetCode.value = await issueResetCode({ currentPassword: form.password }).catch((error) => { unsure = issueUnsure(error); return null })
   busy.value = false
-  if (!resetCode.value) return start()
+  // 받았는지 모르면 다음 화면이 다시 받을 곳을 알린다(DEC-468)
+  if (!resetCode.value) return router.push({ path: '/auth/onboarding', query: unsure ? { resetCode: 'unknown' } : {} })
   form.password = form.confirm = ''
   await nextTick()
   codeTitle.value?.focus()

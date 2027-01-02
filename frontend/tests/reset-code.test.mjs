@@ -12,6 +12,7 @@ const PATH = '/api/user/password-reset-code', READ = `GET ${PATH}`, ISSUE = `POS
 const PASSWORD = 'fake-password-1', VALUE = 'FAKE-CODE-ABCD-2345', APP = '123456', HINT = 'timeflow.resetCode.hint'
 const WRONG_APP = '이미 쓴 코드예요. 앱의 숫자가 바뀌면 새 코드를 입력해 주세요.', LOCKED = '현재 비밀번호를 여러 번 틀려 재설정 코드 발급을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.'
 const LOST = '코드를 받았는지 확인하지 못했어요. 예전 코드는 이미 쓸 수 없을 수 있으니 다시 받아 주세요.'
+const UNSURE = '재설정 코드를 받았는지 확인하지 못했어요. 환경설정의 보안 · 계정에서 다시 받을 수 있어요.'
 const BAND = '비밀번호를 잊을 때를 대비해 재설정 코드를 받아 두세요.'
 
 let writes = [], disk, sent, answers, mine
@@ -49,7 +50,7 @@ const textOf = (el) => inside(el).map((each) => each.text).join('')
 const flush = async () => { for (let n = 0; n < 30; n++) await new Promise(setImmediate) }
 
 let S, R, L, parts, views, router, confirmState
-const SECTION = 'components/account/ResetCodeSection.vue', BANNER = 'components/account/ResetCodeBanner.vue', SIGNUP_VIEW = 'features/auth/views/SignupView.vue'
+const SECTION = 'components/account/ResetCodeSection.vue', BANNER = 'components/account/ResetCodeBanner.vue', SIGNUP_VIEW = 'features/auth/views/SignupView.vue', ONBOARDING = 'views/auth/OnboardingView.vue'
 async function open(file, url = '/') {
   router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
   await router.push(url)
@@ -83,7 +84,7 @@ before(async () => {
   await startSsr()
   S = await load('features/auth/session.js'); R = await load('features/account/resetCode.mjs'); L = await load('store/locale.js')
   confirmState = (await load('design-system/components/tbConfirm.js')).confirmState
-  const none = { render: () => null }, base = { AppIcon: none, BrandMark: none, LegalDocument: none, TbIconButton, TbModal }
+  const none = { render: () => null }, base = { AppIcon: none, BrandMark: none, LegalDocument: none, PersonaPicker: none, LocalPickNote: none, TbIconButton, TbModal }
   for (const name of ['TbButton', 'TbField', 'TbBadge', 'TbBanner', 'TbStateView']) base[name] = await whole(`design-system/components/${name}.vue`, { ...base })
   for (const file of ['features/auth/TwoFactorField', 'components/account/ResetCodeValue', 'components/account/ResetCodeDialog']) base[file.split('/').at(-1)] = await whole(`${file}.vue`, { ...base })
   parts = base
@@ -199,6 +200,23 @@ test('답을 모르면 다시 받으라고 알리고, 보내는 동안에는 닫
   assert.ok(textOf(box(view)).includes(VALUE))
 })
 
+test('답을 모르면 상태를 다시 읽어, 서버가 발급했으면 창을 닫은 뒤 받음으로 보인다', async () => {
+  const issued = () => Object.assign(mine, { issued: true, changedAt: '2026-12-29T03:00:00Z' })
+  for (const lost of [() => { issued(); throw new TypeError('Failed to fetch') }, () => { issued(); return reply(500) }, () => { issued(); return new Response('{"succ', { status: 200 }) }]) {
+    const view = await open(SECTION)
+    assert.match(view.text(), /받지 않음/)
+    next(ISSUE, lost); await press(view, '코드 받기'); await type(byType(view, 'password'), PASSWORD); await press(view, '코드 받기')
+    assert.ok(alerts(view).includes(LOST))
+    box(view).on.close(); await flush()
+    assert.match(view.text(), /받음 · 2026년 12월 29일/); assert.doesNotMatch(view.text(), /받지 않음/)
+    view.app.unmount(); S.clearSession(); signIn(); mine.issued = false
+  }
+  const view = await open(SECTION); sent = []
+  for (const status of [400, 503]) { next(ISSUE, () => reply(status, null, '거절')); await assert.rejects(R.issueResetCode({ currentPassword: PASSWORD })) }
+  await flush()
+  assert.deepEqual([calls(READ).length, /받지 않음/.test(view.text())], [0, true], '발급하지 않은 것이 확실하면 다시 읽지 않는다')
+})
+
 test('계정이 바뀌면 앞 계정의 상태를 바로 비우고, 늦게 온 답과 코드를 버린다', async () => {
   Object.assign(mine, { issued: true, changedAt: '2026-12-29T03:00:00Z' })
   await R.loadResetCode()
@@ -265,14 +283,21 @@ test('가입 직후 방금 넣은 비밀번호로 코드를 받아 보이고, �
   }
 })
 
-test('가입 직후 코드를 받지 못해도 온보딩으로 간다', async () => {
-  for (const failed of [() => reply(500), () => { throw new TypeError('Failed to fetch') }]) {
+test('가입 직후 코드를 받지 못해도 온보딩으로 가고, 받았는지 모르면 그 화면에서 다시 받을 곳을 알린다', async () => {
+  for (const [failed, told] of [[() => reply(500), true], [() => { throw new TypeError('Failed to fetch') }, true], [() => reply(503), false], [() => reply(400, null, '비밀번호가 맞지 않아요.'), false]]) {
     S.clearSession()
     const view = await open(SIGNUP_VIEW, '/auth/signup')
     next(ISSUE, failed); await join(view)
-    assert.deepEqual([router.currentRoute.value.fullPath, S.session.userId], ['/auth/onboarding', 'u1'])
-    view.app.unmount(); views = []
+    const url = router.currentRoute.value.fullPath
+    assert.deepEqual([url, S.session.userId], [told ? '/auth/onboarding?resetCode=unknown' : '/auth/onboarding', 'u1'])
+    view.app.unmount()
+    const landed = await open(ONBOARDING, url)
+    assert.equal(landed.text().includes(UNSURE), told)
+    nothingLeft(); landed.app.unmount(); views = []
   }
+  const later = await open(ONBOARDING, '/auth/onboarding?resetCode=unknown')
+  S.clearSession(); await flush()
+  assert.ok(!later.text().includes(UNSURE), '로그아웃하면 거둔다')
 })
 
 test('알림의 제목은 종류가 보안인 것만 사전을 거친다', async () => {
@@ -285,7 +310,7 @@ test('알림의 제목은 종류가 보안인 것만 사전을 거친다', async
 
 test('화면 문구와 서버가 만드는 보안 알림·거절 문구는 모두 사전에 있다', () => {
   const comment = /^\s*(\/\/|\/?\*|<!--).*$/gm
-  for (const file of [SECTION, BANNER, 'components/account/ResetCodeDialog.vue', 'components/account/ResetCodeValue.vue', 'components/account/AccountProfile.vue', SIGNUP_VIEW]) {
+  for (const file of [SECTION, BANNER, 'components/account/ResetCodeDialog.vue', 'components/account/ResetCodeValue.vue', 'components/account/AccountProfile.vue', SIGNUP_VIEW, ONBOARDING]) {
     const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8').replace(comment, '')
     assert.deepEqual([...source.matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)].map((m) => m[1]).filter((text) => !EN[text]), [], file)
   }

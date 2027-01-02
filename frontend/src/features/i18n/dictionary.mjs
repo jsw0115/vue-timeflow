@@ -1824,6 +1824,8 @@ export const EN = {
   "비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.": "Password changed. You're still signed in on this device.",
   "비밀번호 변경의 결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.": "We couldn't confirm whether your password changed. Try your new password first, then your old one.",
   "결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.": "We couldn't confirm the result. Try your new password first, then your old one.",
+  "결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 다시 시도해 주세요.": "We couldn't confirm the result. Try signing in with your new password first. If that doesn't work, try again.",
+  "재설정 코드를 받았는지 확인하지 못했어요. 환경설정의 보안 · 계정에서 다시 받을 수 있어요.": "We couldn't confirm your reset code. You can get a new one in Settings under Security · Account.",
   "비밀번호를 바꾸지 못했어요.": "Your password wasn't changed.",
   "비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.": "Your password wasn't changed. Try again in a moment.",
   "현재 비밀번호를 여러 번 틀려 비밀번호 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.": "Too many incorrect password attempts, so password changes are paused. Try again in 15 minutes.",
