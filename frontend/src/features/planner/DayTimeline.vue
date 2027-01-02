@@ -369,7 +369,7 @@ watch(() => [props.date, props.fullDay], scrollToNow)
         <div v-if="now" :key="pulse" class="tl-now" :data-pulse="pulse > 0 ? '' : undefined" aria-hidden="true" :style="now.style"><span class="tl-now-time">{{ now.text }}</span></div>
       </div>
     </div>
-    <TbToast :open="!!toast && !toastBlocked" :message="toast?.message ?? ''" :action="toast?.undo ? { label: tr('되돌리기') } : null" @action="undo" @close="toast = null" @lost-focus="scroller?.focus()" />
+    <TbToast :open="!!toast && !toastBlocked && !openKey" :message="toast?.message ?? ''" :action="toast?.undo ? { label: tr('되돌리기') } : null" @action="undo" @close="toast = null" @lost-focus="scroller?.focus()" />
     <PlanSheet :open="!!openKey" :plan="plan" :others="overlapping" :locked="locked" :error="sheetError" :now-minutes="nowMinutes" @close="closeSheet" @save="savePlan" @open="openPlan" @reload="reloadPlans" />
     <ul v-if="gapLines.length" class="tl-gaps"><li v-for="line in gapLines" :key="line.key" :aria-hidden="line.read ? 'true' : undefined">{{ line.text }}</li></ul>
   </div>

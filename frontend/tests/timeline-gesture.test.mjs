@@ -376,3 +376,15 @@ test('자정 너머로 옮긴 일정은 되돌리는 동안에도 저장 중으�
     assert.deepEqual([sent.at(-1).startDate, sent.at(-1).startTime], [DAY, '22:00'])
   } finally { dayBoundary.state.startHour = 0 }
 })
+
+test('시트를 연 동안에는 타임라인 토스트를 숨겨 시트의 버튼을 가리지 않고, 닫으면 다시 보인다', async () => {
+  const s = await timeline()
+  await drag(s.block(), Y(9, 30), Y(11))
+  assert.equal(s.seen.toast.open, true)
+  s.block().on.click(ev()); await nextTick()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  s.block().on.click(ev()); await nextTick()
+  assert.deepEqual([s.seen.sheet.open, s.seen.toast.open], [true, false])
+  s.seen.sheet.onClose(); await nextTick()
+  assert.equal(s.seen.toast.open, true)
+})
