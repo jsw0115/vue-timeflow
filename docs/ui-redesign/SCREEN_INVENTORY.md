@@ -59,6 +59,8 @@
 
 정의는 `router/index.js:115-203`의 `navGroups` 7묶음 50항목이다. LNB 렌더에서 `/chat`, `/planner`를 빼므로(`App.vue:198`) 실제 메뉴 버튼은 48개다. 배지 열은 `features/start/personas.mjs`의 `MENU_STATUS`다.
 
+**배지 열만 2027-01-02에 맞췄다.** 지금 `MENU_STATUS`에는 `/insight`·`/sync`(연결 전) 2개뿐이고, 숨긴 화면은 메뉴에 나오지 않아 배지도 보이지 않는다. 설정 구역은 `billing`·`integrations`를 숨긴다(D10). 조사 때 배지가 있던 다른 화면은 실제 자료로 바뀌어 메뉴에 다시 올렸다. 화면 수·"저장" 열은 조사 시점 그대로다.
+
 ### 메인
 
 | 경로 | 화면 | 뷰 | 주 기능 | 저장 |
@@ -93,9 +95,9 @@
 | 경로 | 화면 | 뷰 | 주 기능 | 저장 | 배지 |
 | --- | --- | --- | --- | --- | --- |
 | `/work/wbs` | WBS | `views/work/WbsView.vue` | 작업 분해 | 듀얼 | |
-| `/work` | 업무 리포트 | `views/work/WorkReportView.vue` | 시간 정리 | 시연 | 준비 중 |
+| `/work` | 업무 리포트 | `views/work/WorkReportView.vue` | 시간 정리 | 시연 | |
 | `/work/wiki` | 업무 위키 | `views/work/WorkWikiView.vue` | 문서 | 듀얼 | |
-| `/work/labor` | 공수 계산 | `views/work/LaborReportView.vue` | 공수 확정 | 시연 | 없음(불일치) |
+| `/work/labor` | 공수 계산 | `views/work/LaborReportView.vue` | 공수 확정 | 시연 | |
 
 ### 기록
 
@@ -103,12 +105,12 @@
 | --- | --- | --- | --- | --- | --- |
 | `/events` | 일정 | `views/events/EventListView.vue` | 일정 목록·상세 | 듀얼 | |
 | `/events/dday` | D-Day 관리 | `views/events/DdayManageView.vue` | D-Day 표 | 듀얼(`/dday`와 같은 저장소) | |
-| `/events/templates` | 일정 템플릿 | `views/events/EventTemplatesView.vue` | 일정 템플릿 | 시연 | 준비 중 |
+| `/events/templates` | 일정 템플릿 | `views/events/EventTemplatesView.vue` | 일정 템플릿 | 시연 | |
 | `/tasks` | 할 일 | `views/tasks/TaskListView.vue` | 목록·완료 | 듀얼 + 오프라인 대기열 | |
 | `/routines` | 루틴 | `views/routines/RoutineListView.vue` | 요일·목표·연속 기록 | 듀얼 | |
-| `/routines/history` | 루틴 히스토리 | `views/routines/RoutineHistoryView.vue` | 기록 보기 | 시연 | 없음(불일치) |
+| `/routines/history` | 루틴 히스토리 | `views/routines/RoutineHistoryView.vue` | 기록 보기 | 시연 | |
 | `/diary` | 다이어리 | `views/diary/DiaryListView.vue` | 목록·달력 | 듀얼 | |
-| `/diary/summary` | 기간 요약 | `views/diary/DiarySummaryView.vue` | 요약 | 시연 | 없음(불일치) |
+| `/diary/summary` | 기간 요약 | `views/diary/DiarySummaryView.vue` | 요약 | 시연 | |
 | `/memos` | 메모 | `views/memo/MemoInboxView.vue` | 인박스·변환 | 듀얼 + 오프라인 대기열 | |
 | `/tags` | 태그 모아보기 | `features/inbox/views/UnifiedInbox.vue` | 해시태그 글 | 혼합 | |
 | `/my-posts` | 내 글 | `views/tags/MyPostsView.vue` | 내가 쓴 글 | 로컬 | |
@@ -119,12 +121,12 @@
 | 경로 | 화면 | 뷰 | 주 기능 | 저장 | 배지 |
 | --- | --- | --- | --- | --- | --- |
 | `/stats` | 통계 보드 | `views/stats/StatsBoardView.vue` | 포틀릿 통계 | 서버 집계 일부 + 시연 포틀릿 | |
-| `/stats/daily` | 일간 통계 | `views/stats/StatsDailyView.vue` | | 시연 | 준비 중 |
-| `/stats/category` | 카테고리 통계 | `views/stats/StatsCategoryView.vue` | | 시연, 화면 안 라벨 없음 | 준비 중 |
-| `/stats/compare` | 비교 분석 | `views/stats/StatsCompareView.vue` | 계획 대비 실제 | 시연(난수 합성), 화면 안 라벨 없음 | 준비 중 |
+| `/stats/daily` | 일간 통계 | `views/stats/StatsDailyView.vue` | | 시연 | |
+| `/stats/category` | 카테고리 통계 | `views/stats/StatsCategoryView.vue` | | 시연, 화면 안 라벨 없음 | |
+| `/stats/compare` | 비교 분석 | `views/stats/StatsCompareView.vue` | 계획 대비 실제 | 시연(난수 합성), 화면 안 라벨 없음 | |
 | `/stats/godlife` | 갓생 리포트 | `views/stats/StatsGodlifeView.vue` | 점수 | 파생 | |
 | `/insight` | AI 리포트 | `views/insight/AiInsightView.vue` | 제공자 없음 안내 | 미연결 | 연결 전 |
-| `/work/history` | 업무 히스토리 | `views/work/WorkHistoryView.vue` | 인수인계 문서 | 시연 | 준비 중 |
+| `/work/history` | 업무 히스토리 | `views/work/WorkHistoryView.vue` | 인수인계 문서 | 시연 | |
 
 ### 소셜
 
@@ -306,7 +308,7 @@
 | 막다른 길 | 비밀번호 재설정, 소셜 로그인, AI 리포트, 동기화, 구독, 온보딩 재진입 | 각 뷰 |
 | 이름으로 기능을 짐작하기 어려움 | `공유`(친구), `공유 프리뷰`(이미지 만들기), `업무 히스토리`(인수인계 문서), `태그 모아보기`·`멘션함`·`내 글` | LNB |
 | 묶음 경계가 흐림 | `/work/*`가 커리어·업무·인사이트 세 묶음에 흩어짐, 소셜에 공유·주소록·커뮤니티·외부 캘린더 동기화가 섞임 | `router/index.js` |
-| 배지 누락 시연 화면 | 루틴 히스토리, 기간 요약, 공수 계산, 주간 플래너 | `MENU_STATUS`에 없음 |
+| 배지 누락 시연 화면 | 루틴 히스토리, 기간 요약, 공수 계산, 주간 플래너 | 조사 시점에 `MENU_STATUS`에 없음. 2027-01-02 현재 앞의 셋은 실제 자료 화면이다 |
 
 ## 10. 기존 문서와 코드의 불일치
 
