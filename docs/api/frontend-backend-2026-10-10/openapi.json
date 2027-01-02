@@ -6023,7 +6023,7 @@
           "AdminController"
         ],
         "summary": "PUT /api/admin/tickets/{id}",
-        "description": "문의 답변과 상태 변경. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.",
+        "description": "문의 답변과 상태 변경. stage·severity·duplicateOf·ref는 보낸 것만 바꾸고 빈 글자면 지운다. 단계와 묶기는 버그 제보와 개선 요청에만, 심각도는 버그 제보에만 쓴다. 대표는 같은 유형이고 다른 문의에 묶이지 않아야 하며, 묶인 문의가 있는 문의는 다른 문의에 묶을 수 없다(400). applyToDuplicates면 묶인 문의에도 상태·단계·답변을 한 번에 적용하고, 이미 답변 완료인 문의는 답변만 그대로 둔다. 새로 답변 완료가 되거나 단계가 RELEASED·APPLIED가 되면 문의한 사람에게 알림을 한 번 보낸다. 낡은 version은 409이고 아무것도 바뀌지 않는다. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.",
         "security": [
           {
             "bearerAuth": []
@@ -6066,6 +6066,44 @@
                       "ANSWERED",
                       "HOLD"
                     ]
+                  },
+                  "stage": {
+                    "type": "string",
+                    "enum": [
+                      "",
+                      "REPRODUCED",
+                      "FIXING",
+                      "RELEASED",
+                      "REVIEWING",
+                      "PLANNED",
+                      "APPLIED"
+                    ],
+                    "description": "BUG는 REPRODUCED·FIXING·RELEASED, IMPROVEMENT는 REVIEWING·PLANNED·APPLIED만 받는다."
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "",
+                      "BLOCKER",
+                      "ERROR",
+                      "ANNOYANCE",
+                      "TEXT"
+                    ],
+                    "description": "BUG만 받는다."
+                  },
+                  "duplicateOf": {
+                    "type": "string",
+                    "maxLength": 26,
+                    "description": "같은 건의 대표 문의 ID."
+                  },
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^([A-Z]{2,5}-\\d{1,6})?$",
+                    "description": "처리 번호."
+                  },
+                  "applyToDuplicates": {
+                    "type": "boolean",
+                    "description": "묶인 문의에도 상태·단계·답변을 함께 적용한다."
                   }
                 },
                 "required": [
@@ -75310,6 +75348,24 @@
             "type": "string",
             "format": "date-time"
           },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "",
+              "REPRODUCED",
+              "FIXING",
+              "RELEASED",
+              "REVIEWING",
+              "PLANNED",
+              "APPLIED"
+            ],
+            "description": "운영자가 적은 처리 단계. 없으면 빠지거나 빈 글자다."
+          },
+          "answeredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "답변 완료가 된 때. 답변 완료가 아니거나 시각을 남기기 전에 답한 문의에는 없다."
+          },
           "screenshotCount": {
             "type": "integer",
             "minimum": 0,
@@ -75424,9 +75480,51 @@
             "type": "string",
             "format": "date-time"
           },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "",
+              "REPRODUCED",
+              "FIXING",
+              "RELEASED",
+              "REVIEWING",
+              "PLANNED",
+              "APPLIED"
+            ],
+            "description": "운영자가 적은 처리 단계. 없으면 빠지거나 빈 글자다."
+          },
+          "answeredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "답변 완료가 된 때. 답변 완료가 아니거나 시각을 남기기 전에 답한 문의에는 없다."
+          },
           "ownerId": {
             "type": "string",
             "maxLength": 36
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "",
+              "BLOCKER",
+              "ERROR",
+              "ANNOYANCE",
+              "TEXT"
+            ]
+          },
+          "duplicateOf": {
+            "type": "string",
+            "maxLength": 26,
+            "description": "대표 문의 ID. 묶이지 않았거나 대표가 없어졌으면 빈 글자다."
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 12
+          },
+          "duplicateCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "이 문의에 묶인 문의 수."
           },
           "screenshots": {
             "type": "array",

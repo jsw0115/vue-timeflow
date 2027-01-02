@@ -64,6 +64,8 @@ public enum FeatureType {
     DISMISSED_REMINDER("removeAfter", "removeAfter"),
     REPORT("title body date category parentId", "title date"),
     TICKET("title body category screen appVersion platform viewport userAgent", "title body"),
+    // 운영자만 보는 문의의 심각도·묶기·처리 번호(관리자 운영 설계 6-6). 주인은 시스템이고 record_id가 문의 ID다
+    TICKET_TRIAGE("severity duplicateOf ref", ""),
     CONTENT("title body kind where live", "title body kind"),
     NOTICE("title body from to published popup", "title body"),
     AUDIT("action target actor detail", "action target actor"),

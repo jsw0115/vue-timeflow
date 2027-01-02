@@ -165,7 +165,15 @@ public class FeatureStore {
         }, type.name());
     }
 
-    /** payload의 field가 계정 번호 value인 기록을 주인과 관계없이 찾는다. value는 ULID라 LIKE의 특수 글자가 없다. */
+    /** 주인을 모르는 기록 하나. 주인을 ownerId로 붙인다. DB는 ID의 대소문자를 구분하지 않아 다시 견준다. */
+    @Transactional(readOnly = true)
+    public Optional<Map<String, Object>> anyOwner(FeatureType type, String id) {
+        return jdbc.query("SELECT * FROM feature_record WHERE kind=? AND record_id=?", (rs, index) -> {
+            var data = row(rs, index); data.put("ownerId", rs.getString("owner_id")); return data;
+        }, type.name(), id).stream().filter(data -> id.equals(data.get("id"))).findFirst();
+    }
+
+    /** payload의 field가 계정이나 기록의 번호 value인 기록을 주인과 관계없이 찾는다. value는 ULID라 LIKE의 특수 글자가 없다. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> mentioning(FeatureType type, String field, String value) {
         return jdbc.query("SELECT * FROM feature_record WHERE kind=? AND payload LIKE ?", (rs, index) -> {

@@ -120,6 +120,9 @@ public class AccountPurge {
         clearReported(id);
         social.forget(id);
         mentorContent.forget(id);
+        // 문의의 심각도·묶기는 시스템이 주인이라 문의와 함께 지운다. 문의를 잠가 답변과 차례로 끝낸다
+        for (String ticket : jdbc.queryForList("SELECT record_id FROM feature_record WHERE owner_id = ? AND kind = 'TICKET' ORDER BY record_id FOR UPDATE", String.class, id))
+            jdbc.update("DELETE FROM feature_record WHERE owner_id = ? AND kind = 'TICKET_TRIAGE' AND record_id = ?", FeatureStore.SYSTEM, ticket);
         for (String sql : OWNED) jdbc.update(sql, id);
         jdbc.update("DELETE FROM login_throttle WHERE key_val = ?", email);
         events.publishEvent(new AccountPurged(id));

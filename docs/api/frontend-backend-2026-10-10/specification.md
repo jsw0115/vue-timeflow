@@ -496,8 +496,13 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | version | integer | 예 | 최소 1 |
 | reply | string | 아니오 | 길이 ≤ 20000 |
 | status | string | 예 | OPEN/IN_PROGRESS/ANSWERED/HOLD |
+| stage | string | 아니오 | /REPRODUCED/FIXING/RELEASED/REVIEWING/PLANNED/APPLIED · BUG는 REPRODUCED·FIXING·RELEASED, IMPROVEMENT는 REVIEWING·PLANNED·APPLIED만 받는다. |
+| severity | string | 아니오 | /BLOCKER/ERROR/ANNOYANCE/TEXT · BUG만 받는다. |
+| duplicateOf | string | 아니오 | 길이 ≤ 26 · 같은 건의 대표 문의 ID. |
+| ref | string | 아니오 | 처리 번호. |
+| applyToDuplicates | boolean | 아니오 | 묶인 문의에도 상태·단계·답변을 함께 적용한다. |
 
-문의 답변과 상태 변경. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.
+문의 답변과 상태 변경. stage·severity·duplicateOf·ref는 보낸 것만 바꾸고 빈 글자면 지운다. 단계와 묶기는 버그 제보와 개선 요청에만, 심각도는 버그 제보에만 쓴다. 대표는 같은 유형이고 다른 문의에 묶이지 않아야 하며, 묶인 문의가 있는 문의는 다른 문의에 묶을 수 없다(400). applyToDuplicates면 묶인 문의에도 상태·단계·답변을 한 번에 적용하고, 이미 답변 완료인 문의는 답변만 그대로 둔다. 새로 답변 완료가 되거나 단계가 RELEASED·APPLIED가 되면 문의한 사람에게 알림을 한 번 보낸다. 낡은 version은 409이고 아무것도 바뀌지 않는다. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

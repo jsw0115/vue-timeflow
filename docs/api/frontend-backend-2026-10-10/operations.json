@@ -2369,6 +2369,44 @@
             "ANSWERED",
             "HOLD"
           ]
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "",
+            "REPRODUCED",
+            "FIXING",
+            "RELEASED",
+            "REVIEWING",
+            "PLANNED",
+            "APPLIED"
+          ],
+          "description": "BUG는 REPRODUCED·FIXING·RELEASED, IMPROVEMENT는 REVIEWING·PLANNED·APPLIED만 받는다."
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "",
+            "BLOCKER",
+            "ERROR",
+            "ANNOYANCE",
+            "TEXT"
+          ],
+          "description": "BUG만 받는다."
+        },
+        "duplicateOf": {
+          "type": "string",
+          "maxLength": 26,
+          "description": "같은 건의 대표 문의 ID."
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^([A-Z]{2,5}-\\d{1,6})?$",
+          "description": "처리 번호."
+        },
+        "applyToDuplicates": {
+          "type": "boolean",
+          "description": "묶인 문의에도 상태·단계·답변을 함께 적용한다."
         }
       },
       "required": [

@@ -42,10 +42,11 @@ public class AdminService {
     private final MeterRegistry meters;
     private final SocialService social;
     private final SupportScreenshots screenshots;
+    private final TicketTriage triage;
     /** 계정 만들기의 트랜잭션을 프록시로 부른다(AuthService.signup과 같다). */
     @Autowired @Lazy private AdminService self;
     public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, AdminTwoFactorProperties twoFactorSwitch, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social, SupportScreenshots screenshots) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.twoFactorSwitch = twoFactorSwitch; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social; this.screenshots = screenshots;
+        this.users = users; this.store = store; this.triage = new TicketTriage(store); this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.twoFactorSwitch = twoFactorSwitch; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social; this.screenshots = screenshots;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -238,7 +239,7 @@ public class AdminService {
     public List<Map<String,Object>> tickets() {
         require(OPS);
         var images = screenshots.listAll(Instant.now());
-        return store.allOwners(FeatureType.TICKET).stream().map(row -> withScreenshots(row, images.getOrDefault(SupportScreenshots.key(row.get("ownerId"), row.get("id")), List.of()))).toList();
+        return triage.withAll(store.allOwners(FeatureType.TICKET)).stream().map(row -> withScreenshots(row, images.getOrDefault(SupportScreenshots.key(row.get("ownerId"), row.get("id")), List.of()))).toList();
     }
     /** 제보의 스크린샷 파일. 열 때마다 감사 로그에 남긴다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -251,19 +252,57 @@ public class AdminService {
     private static Map<String,Object> withScreenshots(Map<String,Object> ticket, List<Map<String,Object>> images) {
         var row = new LinkedHashMap<>(ticket); row.put("screenshots", images); return row;
     }
+    /** 단계·심각도·묶기·처리 번호는 요청에 있을 때만 바꾼다. applyToDuplicates면 묶인 문의에도 상태·단계·답변을 함께 적용한다(관리자 운영 설계 6-6). */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> reply(String id, Map<String,Object> body) {
-        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status"));
+        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status", "stage", "severity", "duplicateOf", "ref", "applyToDuplicates"));
         String user = FeatureInput.requiredText(body, "userId"), reply = FeatureInput.text(body, "reply");
         if (reply.length() > 20000) FeatureInput.fail("답변은 최대 20000자입니다.");
         FeatureInput.choice(body, "status", "OPEN", "IN_PROGRESS", "ANSWERED", "HOLD");
-        if (body.get("status").equals("ANSWERED") && reply.isBlank()) FeatureInput.fail("답변이 필요합니다.");
-        var old = store.get(user, FeatureType.TICKET, id); var data = FeatureStore.payload(old);
-        data.put("reply", reply); data.put("status", body.get("status")); data.put("repliedBy", CurrentUser.id());
-        var row = store.replace(user, FeatureType.TICKET, id, FeatureInput.version(body), data);
+        String status = body.get("status").toString();
+        if (status.equals("ANSWERED") && reply.isBlank()) FeatureInput.fail("답변이 필요합니다.");
+        if (body.get("applyToDuplicates") != null && !(body.get("applyToDuplicates") instanceof Boolean)) FeatureInput.fail("applyToDuplicates는 boolean이어야 합니다.");
+        boolean all = Boolean.TRUE.equals(body.get("applyToDuplicates"));
+        // 이 문의, 대표, 묶인 문의를 ID순으로 잠근 뒤에 묶기 규칙을 본다
+        String main = TicketTriage.given(body, "duplicateOf");
+        var owners = new TreeMap<String, String>(Map.of(id, user));
+        if (main != null && !main.isEmpty()) store.anyOwner(FeatureType.TICKET, main).ifPresent(row -> owners.putIfAbsent(main, row.get("ownerId").toString()));
+        if (all) for (String each : triage.grouped(id)) store.anyOwner(FeatureType.TICKET, each).ifPresent(row -> owners.putIfAbsent(each, row.get("ownerId").toString()));
+        var tickets = new HashMap<String, Map<String, Object>>();
+        owners.forEach((each, owner) -> store.lockIfPresent(owner, FeatureType.TICKET, each).ifPresent(row -> tickets.put(each, row)));
+        var old = tickets.get(id);
+        if (old == null) throw new ApiException(ErrorCode.NOT_FOUND);
+        String given = TicketTriage.given(body, "stage"), stage = given == null ? FeatureInput.text(old, "stage") : given;
+        TicketTriage.checkStage(TicketTriage.category(old), stage);
         Instant now = Instant.now();
-        screenshots.statusChanged(user, id, body.get("status").toString(), now);
-        audit("TICKET_REPLY", id, Map.of("status", body.get("status"))); return withScreenshots(row, screenshots.list(user, id, now));
+        var told = new LinkedHashMap<String, String>();
+        var row = answer(user, old, FeatureInput.version(body), status, stage, reply, now, told);
+        triage.save(id, old, main == null ? null : tickets.get(main), body);
+        audit("TICKET_REPLY", id, Map.of("status", status));
+        if (all) for (String each : triage.grouped(id)) {
+            var ticket = tickets.get(each);
+            if (ticket == null) throw new ApiException(ErrorCode.CONFLICT, "묶인 문의가 바뀌었습니다. 다시 조회해주세요.");
+            answer(owners.get(each), ticket, FeatureInput.version(ticket), status, stage, "ANSWERED".equals(ticket.get("status")) ? null : reply, now, told);
+            audit("TICKET_REPLY", each, Map.of("status", status));
+        }
+        told.forEach((owner, title) -> social.notify(owner, "문의", title, "/settings/support"));
+        return withScreenshots(triage.with(row), screenshots.list(user, id, now));
+    }
+    /** 문의 하나의 상태·단계·답변을 저장한다. reply가 null이면 답변을 그대로 둔다. 새로 답했거나 끝난 단계가 되면 주인을 told에 넣는다. */
+    private Map<String,Object> answer(String owner, Map<String,Object> old, long version, String status, String stage, String reply, Instant now, Map<String,String> told) {
+        String id = old.get("id").toString();
+        boolean answered = status.equals("ANSWERED"), before = "ANSWERED".equals(old.get("status"));
+        var data = FeatureStore.payload(old);
+        data.put("status", status);
+        if (stage.isEmpty()) data.remove("stage"); else data.put("stage", stage);
+        if (reply != null) { data.put("reply", reply); data.put("repliedBy", CurrentUser.id()); }
+        // 시각을 남기기 전에 답한 문의는 마지막으로 바뀐 때를 답한 때로 본다
+        if (!answered) data.remove("answeredAt"); else if (!before) data.put("answeredAt", now.toString()); else data.putIfAbsent("answeredAt", old.get("updatedAt"));
+        var row = store.replace(owner, FeatureType.TICKET, id, version, data);
+        screenshots.statusChanged(owner, id, status, now);
+        if (answered && !before) told.put(owner, "문의에 답변이 왔어요");
+        else if (TicketTriage.FINISHED.contains(stage) && !stage.equals(old.get("stage"))) told.putIfAbsent(owner, stage.equals("RELEASED") ? "제보한 버그를 고쳐 배포했어요" : "요청한 개선을 반영했어요");
+        return row;
     }
     public Map<String,Object> metrics() {
         requireAdmin(); return Map.of("users", users.count(), "activeUsers", users.findAll().stream().filter(UserEntity::isActive).count(), "tickets", store.count(FeatureType.TICKET), "communities", store.count(FeatureType.COMMUNITY));

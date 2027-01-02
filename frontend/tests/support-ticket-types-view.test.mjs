@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { radioKeys } from '../src/utils/radioKeys.mjs'
-import { TICKET_CATEGORIES, categoryLabel, categoryOf, emptyDraft, statusLabel, statusOf } from '../src/features/support/tickets.mjs'
+import { TICKET_CATEGORIES, categoryLabel, categoryOf, emptyDraft, stageLabel, statusLabel, statusOf } from '../src/features/support/tickets.mjs'
 
 const VIEW = readFileSync(new URL('../src/views/settings/SettingsSupportView.vue', import.meta.url), 'utf8')
 const tr = (text) => text
@@ -106,7 +106,7 @@ test('안내가 본문을 채우거나 전송 형식을 바꾸지 않는다: 본
 
 // ---- 내 문의 목록 ----
 const renderRow = async (ticket) => {
-  const html = await render(cut(/<div class="support-row">/, '</div>'), { ticket, statusLabel, statusOf, categoryLabel, categoryOf })
+  const html = await render(cut(/<div class="support-row">/, '</div>'), { ticket, stageLabel, statusLabel, statusOf, categoryLabel, categoryOf })
   return [...html.matchAll(/<span([^>]*class="[^"]*\btag\b[^"]*"[^>]*)>([\s\S]*?)<\/span>/g)].map(([, attrs, text]) => ({ attrs, text: text.trim() }))
 }
 
@@ -121,6 +121,8 @@ test('내 문의 행은 유형 이름표(categoryLabel)와 상태 이름표를 �
     assert.equal(statusTag?.text, status, JSON.stringify(ticket))
     assert.notEqual(typeTag, statusTag)
   }
+  // 단계가 있으면 상태 옆에 이름을 보인다
+  assert.deepEqual((await renderRow({ id: 't', title: '제목', category: 'BUG', status: 'IN_PROGRESS', stage: 'FIXING' })).map((tag) => tag.text), ['버그 제보', '처리 중', '수정 중'])
   assert.match(VIEW, /\.tag-type\s*\{[^}]*border:\s*1px solid var\(--color-control-border\)/, '색만이 아니라 테두리 모양으로도 구분')
 })
 

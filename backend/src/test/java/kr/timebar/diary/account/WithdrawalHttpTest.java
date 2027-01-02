@@ -223,6 +223,8 @@ class WithdrawalHttpTest {
         assertEquals(201, call(HttpMethod.POST, "/api/work/portfolio", stays.access(), Map.of("title", "남는 자료", "kind", "사례")).status());
         assertEquals(1, bugReport(me).path("screenshotCount").asInt());
         assertEquals(1, bugReport(stays).path("screenshotCount").asInt());
+        // 운영자가 문의마다 남긴 심각도와 묶기
+        jdbc.update("INSERT INTO feature_record(owner_id,kind,record_id,payload,version,created_at,updated_at) SELECT '__system__','TICKET_TRIAGE',record_id,'{\"severity\":\"ERROR\"}',1,'2026','2026' FROM feature_record WHERE kind='TICKET'");
         jdbc.update("INSERT INTO feature_record(owner_id,kind,record_id,payload,version,created_at,updated_at) VALUES (?,'MODERATION','m1',?,1,'2026','2026')", friend.id(), "{\"messageId\":\"m1\",\"senderId\":\"" + me.id() + "\",\"messageBody\":\"내 채팅\",\"reason\":\"욕설\"}");
         // 선배 글: 내 팁, 친구가 답한 내 질문, 친구 질문의 채택된 내 답변, 내 프로필 신고
         String post = "INSERT INTO mentor_post(id,kind,author_id,title,body,topic,job_group,status,accepted_reply_id,created_at) VALUES (?,?,?,'제목','본문','기타','개발','VISIBLE',?,CURRENT_TIMESTAMP)";
@@ -250,6 +252,7 @@ class WithdrawalHttpTest {
         for (String sql : List.of("login_session", "community_sanction")) assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + " WHERE user_id=?", Integer.class, stays.id()), sql);
         assertEquals("q1,q2", jdbc.queryForList("SELECT id FROM mentor_post WHERE accepted_reply_id IS NULL ORDER BY id", String.class).stream().collect(java.util.stream.Collectors.joining(",")));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM support_screenshot WHERE owner_id=?", Integer.class, stays.id()));
+        assertEquals(jdbc.queryForList("SELECT record_id FROM feature_record WHERE kind='TICKET' ORDER BY record_id", String.class), jdbc.queryForList("SELECT record_id FROM feature_record WHERE kind='TICKET_TRIAGE' ORDER BY record_id", String.class), "문의의 심각도와 묶기는 문의와 함께 지운다");
         var row = jdbc.queryForMap("SELECT * FROM users WHERE id=?", me.id());
         assertEquals("deleted-" + me.id() + "@invalid", row.get("email"));
         assertEquals("탈퇴한 사용자", row.get("nick"));

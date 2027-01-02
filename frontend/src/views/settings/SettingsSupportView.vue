@@ -10,7 +10,7 @@ import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { radioKeys } from '../../utils/radioKeys.mjs'
 import { FAQ } from '../../features/support/faq.mjs'
-import { TICKET_CATEGORIES, bugInfo, categoryLabel, createSupportClient, dayOf, emptyDraft, statusLabel, statusOf } from '../../features/support/tickets.mjs'
+import { TICKET_CATEGORIES, bugInfo, categoryLabel, createSupportClient, dayOf, emptyDraft, stageLabel, statusLabel, statusOf } from '../../features/support/tickets.mjs'
 import { lastScreen } from '../../features/support/lastScreen.mjs'
 import { MAX_SCREENSHOTS, prepareScreenshot } from '../../features/support/screenshots.mjs'
 import { onDesktop } from '../../features/auth/appSession.js'
@@ -269,7 +269,7 @@ const sorted = computed(() => [...tickets.value].sort((a, b) => String(b.created
       <p v-else-if="!sorted.length" class="empty-state">{{ tr('아직 남긴 문의가 없어요. 궁금한 점이 있으면 문의하기를 눌러 남겨 주세요.') }}</p>
       <ul v-else class="support-list">
         <li v-for="ticket in sorted" :key="ticket.id">
-          <div class="support-row"><b>{{ ticket.title }}</b><span class="support-tags"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag" :data-status="statusOf(ticket)">{{ tr(statusLabel(ticket)) }}</span></span></div>
+          <div class="support-row"><b>{{ ticket.title }}</b><span class="support-tags"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag" :data-status="statusOf(ticket)">{{ tr(statusLabel(ticket)) }}</span><span v-if="stageLabel(ticket)" class="tag">{{ tr(stageLabel(ticket)) }}</span></span></div>
           <p class="input-field-help"><span class="figure">{{ dayOf(ticket.createdAt) }}</span> {{ tr('접수') }}</p>
           <p class="support-body">{{ ticket.body }}</p>
           <p v-if="ticket.screenshotCount" class="support-shots">
