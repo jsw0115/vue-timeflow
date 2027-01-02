@@ -32,6 +32,7 @@ public class SettingsService {
     private static final Set<String> PROFILE_FIELDS = Set.of("nickname", "timeZone", "dayStartHour");
     /** 내려받기에 넣는 칸(관리자 운영 설계 6-7). 신고한 상대, 신고한 글과 메시지, 처리한 사람은 넣지 않는다. */
     private static final Set<String> MY_REPORT = Set.of("id", "reason", "createdAt", "communityId", "postId", "commentId", "roomId", "messageId", "decision");
+    private static final Set<String> MY_TICKET = Set.of("id", "version", "title", "body", "category", "screen", "appVersion", "platform", "viewport", "userAgent", "status", "stage", "reply", "answeredAt", "createdAt", "updatedAt");
     private static final Set<String> MY_POST = Set.of("id", "communityId", "postId", "title", "body", "createdAt");
     private final FeatureStore store;
     private final UserRepository users;
@@ -258,7 +259,7 @@ public class SettingsService {
             if (type == FeatureType.DISMISSED_REMINDER) continue; // 서버 내부 표지라 내려받기에서 뺀다
             var rows = store.all(user, type);
             if (type == FeatureType.MODERATION) rows.forEach(row -> row.keySet().retainAll(MY_REPORT));
-            if (type == FeatureType.TICKET) rows.forEach(row -> row.remove("repliedBy"));
+            if (type == FeatureType.TICKET) rows.forEach(row -> row.keySet().retainAll(MY_TICKET));
             put(result, type.name().toLowerCase(Locale.ROOT), rows);
         }
         put(result, "communityPosts", written(user, FeatureType.POST));

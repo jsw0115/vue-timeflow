@@ -62,7 +62,11 @@ class DataExportTest {
         store.create(me, FeatureType.MODERATION, Map.of("communityId", "c1", "postId", "p1", "reason", "광고", "reportedTitle", "OTHERS 제목", "reportedBody", "OTHERS 본문", "reportedAuthorId", "OTHERS-author", "decision", "REMOVE", "decidedBy", "OTHERS-operator"));
         store.create(me, FeatureType.MODERATION, Map.of("roomId", "r1", "messageId", "m1", "senderId", "OTHERS-sender", "messageBody", "OTHERS 메시지", "sentAt", "2027-01-02T00:00:00Z", "reason", "욕설"));
         store.create(me, FeatureType.MODERATION, Map.of("targetUserId", "OTHERS-user", "reason", "사칭"));
-        String ticket = store.create(me, FeatureType.TICKET, Map.of("title", "문의", "body", "내 문의", "status", "ANSWERED", "reply", "고쳤어요", "repliedBy", "OTHERS-operator")).get("id").toString();
+        var mine = new HashMap<String, Object>(Map.of("title", "문의", "body", "내 문의", "category", "BUG", "screen", "/planner", "appVersion", "0.1.0", "platform", "web", "viewport", "390x844", "userAgent", "Mozilla/5.0"));
+        mine.putAll(Map.of("status", "ANSWERED", "stage", "RELEASED", "reply", "고쳤어요", "answeredAt", "2027-01-02T03:04:05Z"));
+        var ticketKeys = new HashSet<>(mine.keySet()); ticketKeys.addAll(List.of("id", "version", "createdAt", "updatedAt"));
+        mine.putAll(Map.of("repliedBy", "OTHERS-operator", "operatorNote", "OTHERS-note"));
+        String ticket = store.create(me, FeatureType.TICKET, mine).get("id").toString();
         store.create(FeatureStore.SYSTEM, FeatureType.TICKET_TRIAGE, ticket, Map.of("severity", "HIGH", "ref", "OTHERS-ref"));
 
         var export = export();
@@ -70,6 +74,7 @@ class DataExportTest {
         var allowed = Set.of("id", "reason", "createdAt", "communityId", "postId", "commentId", "roomId", "messageId", "decision");
         for (var report : export.get("moderation")) assertTrue(allowed.containsAll(report.propertyNames()), report.toString());
         assertEquals("고쳤어요", export.at("/ticket/0/reply").asString());
+        assertEquals(ticketKeys, new HashSet<>(export.at("/ticket/0").propertyNames()));
         assertFalse(export.has("ticket_triage"));
     }
 
