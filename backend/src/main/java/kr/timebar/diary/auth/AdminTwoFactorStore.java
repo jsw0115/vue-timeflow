@@ -89,8 +89,9 @@ public class AdminTwoFactorStore {
         return jdbc.query(sql, (rs, row) -> Optional.ofNullable(rs.getBytes(1)), userId).stream().findFirst().flatMap(value -> value);
     }
 
+    /** 공백·하이픈·대소문자를 가리지 않는 코드의 해시. AccountRecoveryStore도 쓴다. */
     // 무작위 80비트라 느린 해시가 필요 없다(설계 4절)
-    private static String hash(String code) {
+    static String hash(String code) {
         return TokenHashSupporter.sha256Hex(code == null ? "" : code.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT));
     }
 }

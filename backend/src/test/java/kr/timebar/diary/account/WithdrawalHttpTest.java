@@ -60,7 +60,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V10__record_link.sql,classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V12__challenge_checkin.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql,classpath:db/workspace/V23__login_session.sql",
+                + "classpath:db/workspace/V10__record_link.sql,classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V12__challenge_checkin.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql,classpath:db/workspace/V23__login_session.sql,classpath:db/workspace/V26__account_recovery.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -93,7 +93,7 @@ class WithdrawalHttpTest {
     }
     @BeforeEach void clean() {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
-        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "admin_totp", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "account_recovery", "login_throttle", "admin_totp", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
     @AfterEach void restoreClock() { clock(Clock.systemUTC()); }
 
@@ -232,6 +232,7 @@ class WithdrawalHttpTest {
         jdbc.update(reply, "a1", "q1", friend.id());
         jdbc.update(reply, "a2", "q2", me.id());
         jdbc.update("INSERT INTO mentor_report(id,target_kind,target_id,reporter_id,reason,status,created_at) VALUES ('r1','PROFILE',?,?,'SPAM','PENDING',CURRENT_TIMESTAMP)", me.id(), friend.id());
+        for (var account : List.of(me, stays)) jdbc.update("INSERT INTO account_recovery(user_id,code_hash) VALUES (?,?)", account.id(), "0".repeat(64));
         Instant requested = Instant.parse(withdraw(me, PASSWORD).data().path("requestedAt").asString());
         assertEquals(200, withdraw(stays, PASSWORD).status());
         assertEquals(200, call(HttpMethod.DELETE, WITHDRAWAL, stays.access(), null).status());
@@ -240,12 +241,13 @@ class WithdrawalHttpTest {
         assertEquals(1, purge.sweep(requested.plus(GRACE)));
         assertEquals(0, purge.sweep(requested.plus(GRACE)), "한 번만 지운다");
 
-        for (String sql : List.of("feature_record WHERE owner_id", "feature_member WHERE user_id", "refresh_token WHERE user_id", "login_session WHERE user_id")) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
+        for (String sql : List.of("feature_record WHERE owner_id", "feature_member WHERE user_id", "refresh_token WHERE user_id", "login_session WHERE user_id", "account_recovery WHERE user_id")) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
         for (String text : List.of("내 글", "내 댓글", "내 채팅", "친구 댓글", me.email())) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
         for (String text : List.of("친구 글", "남는 자료", "욕설")) assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
         for (String sql : List.of("mentor_post WHERE author_id", "mentor_reply WHERE author_id", "mentor_report WHERE target_id", "support_screenshot WHERE owner_id"))
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_session WHERE user_id=?", Integer.class, stays.id()));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM account_recovery WHERE user_id=?", Integer.class, stays.id()));
         assertEquals("q1,q2", jdbc.queryForList("SELECT id FROM mentor_post WHERE accepted_reply_id IS NULL ORDER BY id", String.class).stream().collect(java.util.stream.Collectors.joining(",")));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM support_screenshot WHERE owner_id=?", Integer.class, stays.id()));
         var row = jdbc.queryForMap("SELECT * FROM users WHERE id=?", me.id());

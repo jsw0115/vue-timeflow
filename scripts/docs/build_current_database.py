@@ -38,6 +38,7 @@ PURPOSES = {
     'portfolio_attachment': '포트폴리오 항목의 PDF·이미지 첨부 본문과 공유 여부',
     'admin_totp': '관리자 2단계 인증 앱의 암호화한 비밀 값',
     'admin_recovery_code': '관리자 2단계 인증 복구 코드의 해시',
+    'account_recovery': '비밀번호 재설정 코드와 임시 비밀번호의 해시',
     'mentor_application': '선배 인증 신청·심사·해제 이력',
     'mentor_evidence': '심사 대기 중인 선배 인증의 증빙 파일. 결정·취소·만료 때 삭제',
     'mentor_profile': '선배 본인이 쓰는 프로필과 공개 상태',
@@ -237,7 +238,7 @@ def render(data):
     lines += ['## 마이그레이션과 재생성', '', '| 이력 | 버전 | 설명 | 성공 |', '| --- | --- | --- | --- |']
     for row in sections['migration']:
         lines.append(f"| {row['history']} | {row['version']} | {row['description']} | {row['success']} |")
-    lines += ['', '기준은 Core V3, workspace V4·V6~V23, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.', '',
+    lines += ['', '기준은 Core V3, workspace V4·V6~V23·V26, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.', '',
               '[스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.', '',
               '```powershell', 'python scripts/docs/build_current_database.py --check',
               '# 격리 MySQL이 실행 중일 때만 메타데이터를 다시 캡처합니다.',

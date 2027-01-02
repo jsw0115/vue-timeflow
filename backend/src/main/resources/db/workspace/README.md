@@ -102,3 +102,11 @@ H2 테스트(`MentorTipTest`)와 2026-12-29 빈 격리 MySQL 8.4의 전체 마�
 `V23__login_session.sql`은 새 표 `login_session(user_id, family_id, client, platform, created_utc, last_seen_utc)`를 만든다(DEC-273). 기존 표는 바꾸지 않고 FK와 보조 색인을 두지 않는다. `family_id`는 `refresh_token.device_id`이고, 정리 작업이 두 표를 함께 읽으므로 정렬 규칙을 `refresh_token`과 같은 `utf8mb4_unicode_ci`로 적는다. 시각은 UTC `DATETIME(6)`이다. 주소와 User-Agent 원문은 저장하지 않는다. `LoginSessionStore`가 `JdbcTemplate`으로 다룬다.
 
 H2 테스트(`LoginSessionStoreTest`, `LoginSessionHttpTest`)와 2027-01-01 일회용 격리 MySQL 8.4.13에서 확인했다(V22까지 적용하고 계정과 토큰을 넣은 뒤 V23 적용, 로그인·갱신·2단계 인증 등록과 확인, 로그인·갱신과 등록이 겹칠 때, 정리 작업의 조회). 개발·운영 DB에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
+
+## 계정 복구 V26
+
+`V26__account_recovery.sql`은 새 표 `account_recovery(user_id, code_hash, code_changed_utc, temp_hash, temp_expires_utc, temp_issued_utc, two_factor_reset_utc)`를 만든다(DEC-344·346·347). 계정마다 한 행이고 기존 표는 바꾸지 않으며 FK를 두지 않는다. 재설정 코드와 임시 비밀번호는 SHA-256 해시만 저장한다. 쓰거나 지우면 해시 칸만 비우고 행은 남긴다. 시각은 UTC `DATETIME(6)`이다. `AccountRecoveryStore`가 `JdbcTemplate`으로 다룬다. 표마다 ID의 정렬 규칙이 다를 수 있어 `users`와 JOIN하지 않는다.
+
+번호는 V24·V25를 쓰는 변경이 먼저 병합되는 것을 전제로 한다. 그 전에는 개발 DB에 적용하지 않는다. 백업을 복원하거나 옛 서버로 되돌렸다가 다시 올릴 때는 `code_hash`와 `temp_hash`를 비운다.
+
+H2 테스트(`AccountRecoveryStoreTest`, `WithdrawalHttpTest`)와 2027-01-02 일회용 격리 MySQL 8.4.13(빈 DB에 전체 적용)에서 확인했다. 개발·운영 DB에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
