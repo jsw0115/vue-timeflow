@@ -48,6 +48,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > Password reset codes and temporary passwords are stored as one-way values, and the operator receives the email you send to verify your identity.
 
+더함(**사용자 승인 전**)
+
+> 비밀번호 재설정 코드를 받을 때, 재설정 코드나 임시 비밀번호로 새 비밀번호를 정할 때, 최고 관리자가 계정을 복구하려고 본인 확인 자료를 보거나 임시 비밀번호를 발급할 때: 그 일의 종류, 계정 번호(관리자가 한 일은 처리한 관리자의 계정 번호 포함), 새 비밀번호를 정한 방법, 발급하면서 기존 비밀번호를 폐기하거나 정지를 풀었는지, 시각(운영 기록). 코드와 비밀번호는 운영 기록에 적지 않습니다.
+
+> When you get a password reset code, when you set a new password with a reset code or a temporary password, and when a super administrator views identity check information or issues a temporary password to recover your account: the kind of event, your account number (for actions by an administrator, also the account number of the administrator), how the new password was set, whether the existing password was discarded or a suspension was lifted when the temporary password was issued, and the time (operation records). Codes and passwords are not written in the operation records.
+
 ### 2. 개인정보의 수집 및 이용 목적
 
 바꿈
@@ -76,19 +82,19 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > Bug report screenshots can no longer be viewed 180 days after upload. Once the inquiry is answered, the limit moves up to 90 days after the answer (never beyond the 180 days). If an operations administrator moves the inquiry back from the answered state, images that have not yet expired return to 180 days from upload. Expired images are deleted by the next day at the latest. Copies in backups remain until the backup retention period ends. You can delete them at any time from My inquiries.
 
-더함
+더함(계정 복구 부분은 **사용자 승인 전**)
 
-> 2단계 인증의 운영 기록(1절)은 계정 자료를 지운 뒤에도 남습니다.
+> 2단계 인증과 계정 복구의 운영 기록(1절)은 계정 자료를 지운 뒤에도 남습니다.
 
-> The two-factor authentication operation records (section 1) remain after your account data is deleted.
+> The two-factor authentication and account recovery operation records (section 1) remain after your account data is deleted.
 
 ### 4. 개인정보를 지우는 절차와 방법
 
-바꿈(첫 항목의 마지막 문장)
+바꿈(첫 항목의 마지막 문장. 계정 복구 부분은 **사용자 승인 전**)
 
-> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증의 운영 기록(3절)만 남깁니다.
+> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증과 계정 복구의 운영 기록(3절)만 남깁니다.
 
-> We also delete your email and nickname, and keep only your account number, the time of deletion, and the two-factor authentication operation records (section 3).
+> We also delete your email and nickname, and keep only your account number, the time of deletion, and the two-factor authentication and account recovery operation records (section 3).
 
 ### 5. 다른 사람에게 보이는 정보
 
@@ -132,9 +138,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 개정 이력 맨 앞에 더함
 
-> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 비밀번호 재설정 코드와 임시 비밀번호의 저장, 계정 복구 때의 본인 확인 추가
+> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 비밀번호 재설정 코드와 임시 비밀번호의 저장, 계정 복구 때의 본인 확인과 그 운영 기록 추가
 
-> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, how password reset codes and temporary passwords are stored, and identity checks during account recovery
+> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, how password reset codes and temporary passwords are stored, and identity checks during account recovery and their operation records
 
 ## 시행일에 고칠 곳
 

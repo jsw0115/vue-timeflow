@@ -109,7 +109,7 @@
   - 코드 실패는 로그인 코드 단계의 제한(`ADMIN_2FA`)으로 센다. 잠긴 동안의 2단계 복구 코드 허용 등은 DEC-270 그대로다.
 - 비밀번호를 새로 정해도 2단계 인증은 꺼지지 않는다. 비밀번호와 인증 앱·2단계 복구 코드를 모두 잃었으면 먼저 2단계 초기화(DEC-271), 그다음 임시 비밀번호다. 두 조치는 합치지 않는다.
 - (작업자 판단) 같은 계정의 2단계 초기화와 임시 비밀번호 발급은 72시간 안에 잇지 않는다. 순서와 상관없이 서버가 409로 거절하고 다시 할 수 있는 시각을 알려 준다. 운영 매뉴얼에 따라 감사 로그의 `TWO_FACTOR_RESET`, `TEMP_PASSWORD_ISSUE`를 대상별로 함께 검토한다.
-- `users.role=ADMIN` 계정은 두 길 모두 대상이 아니다(2단계 스위치 값과 무관). 임시 비밀번호 해시가 남아 있는 계정(만료 포함)에는 관리자 역할을 줄 수 없다(409). 관리자 역할을 주면 재설정 코드를 지운다.
+- `users.role=ADMIN` 계정은 두 길 모두 대상이 아니다(2단계 스위치 값과 무관). 임시 비밀번호 해시가 남아 있는 계정(만료 포함)에는 관리자 역할을 줄 수 없다(409). 관리자 역할이 바뀌거나 관리자 계정을 삭제하면 재설정 코드를 지운다(DEC-469).
   - 다른 최고 관리자가 있으면: 그 사람이 관리자 역할을 빼고, 임시 비밀번호를 발급하고, 본인이 새 비밀번호를 정한 뒤 역할을 다시 준다.
   - 2단계 스위치가 꺼진 서버에서는 역할을 다시 주기 전에 운영 매뉴얼에 따라 그 계정의 2단계 등록을 지운다(DEC-270은 스위치가 꺼진 동안 등록한 계정의 승격을 거절한다).
   - 최고 관리자가 한 명뿐이면 서버에서 하는 DB 절차를 운영 매뉴얼에 새로 적는다(구현 때 실행해 확인).
@@ -221,7 +221,9 @@ Q-09의 '메일 발송 준비 중' 화면을 바꾼다.
 | 2단계 인증 초기화나 임시 비밀번호 발급 뒤 72시간이 지나야 해요. {time}부터 할 수 있어요. | Wait 72 hours after a two-step reset or temporary password. Available from {time}. |
 | 받을 수 있는 이메일로 가입해 주세요. 받을 수 없는 주소면 비밀번호를 잊었을 때 재설정 코드로만 되찾아요. | Use an email you can receive. Otherwise a reset code is the only way back if you forget your password. |
 | 새 재설정 코드를 받았어요. 직접 한 일이 아니면 비밀번호를 바꿔 주세요. | A new reset code was issued. If this wasn't you, change your password. |
-| 결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요. | We couldn't confirm the result. Try your new password first, then your old one. |
+| 결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 다시 시도해 주세요.(로그인하지 않고 정할 때) | We couldn't confirm the result. Try signing in with your new password first. If that doesn't work, try again. |
+| 결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.(비밀번호 바꾸기) | We couldn't confirm the result. Try your new password first, then your old one. |
+| 재설정 코드를 받았는지 확인하지 못했어요. 환경설정의 보안 · 계정에서 다시 받을 수 있어요. | We couldn't confirm your reset code. You can get a new one in Settings under Security · Account. |
 | 비밀번호가 바뀌었어요. 직접 한 일이 아니면 운영자에게 알려 주세요. | Your password was changed. If this wasn't you, contact the operator. |
 
 ## 6. API
@@ -285,7 +287,7 @@ CREATE TABLE account_recovery (
 
 - 새 `J/auth/PasswordRecoveryService.java`(코드·임시 비밀번호 저장과 재설정, `JdbcTemplate`), 컨트롤러.
 - `J/auth/AuthService.java`(임시 비밀번호 분기, 로그인이 끝날 때 임시 비밀번호 삭제), `JwtTokenProvider.java`(새 `typ` 확인표), `AuthController.java`, `J/security/SecurityConfig.java`.
-- `J/operations/SettingsService.java`(변경 때 코드·임시 비밀번호 비우기), `AdminService.java`(발급, 관리자 역할을 줄 때 재설정 코드 삭제와 409), `AccountPurge.java`, `AdminTwoFactorService.java`(72시간 확인·초기화 시각, 코드 단계 완료 때 임시 비밀번호 삭제), `J/contract/UserProfileController.java`(기기 표시).
+- `J/operations/SettingsService.java`(변경 때 코드·임시 비밀번호 비우기), `AdminService.java`(발급, 관리자 역할이 바뀌거나 관리자 계정을 삭제할 때 재설정 코드 삭제, 역할을 줄 때의 409), `AccountPurge.java`, `AdminTwoFactorService.java`(72시간 확인·초기화 시각, 코드 단계 완료 때 임시 비밀번호 삭제), `J/contract/UserProfileController.java`(기기 표시).
 - `V33__account_recovery.sql`.
 
 프런트엔드
