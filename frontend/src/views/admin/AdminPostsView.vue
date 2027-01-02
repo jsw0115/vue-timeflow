@@ -93,9 +93,9 @@ const when = (value) => formatDate(value, localeState.locale, { dateStyle: 'medi
       <TbStateView v-else-if="!data.items.length" state="empty" :title="tr('새 글이 없어요')" />
       <template v-else>
         <div class="card list">
-          <div class="list-head post-row" aria-hidden="true"><span>{{ tr('글') }}</span><span>{{ tr('곳 · 작성자') }}</span><span>{{ tr('올린 때') }}</span><span>{{ tr('처리') }}</span></div>
+          <div class="list-head admin-post-row" aria-hidden="true"><span>{{ tr('글') }}</span><span>{{ tr('곳 · 작성자') }}</span><span>{{ tr('올린 때') }}</span><span>{{ tr('처리') }}</span></div>
           <ul class="post-list">
-            <li v-for="(row, index) in data.items" :key="row.id" class="row post-row" :data-row="row.id">
+            <li v-for="(row, index) in data.items" :key="row.id" class="row admin-post-row" :data-row="row.id">
               <div class="post-text">
                 <strong v-if="row.title">{{ row.title }}</strong>
                 <p :id="'post-body-' + row.id" :class="{ clamped: long(row.body) && !opened[row.id] }">{{ row.body }}</p>
@@ -125,7 +125,7 @@ const when = (value) => formatDate(value, localeState.locale, { dateStyle: 'medi
 </template>
 
 <style scoped>
-.post-row { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, .6fr); }
+.admin-post-row { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, .6fr); }
 .post-list { list-style: none; margin: 0; padding: 0; }
 .post-list .row { padding-block: var(--sp-12); overflow-wrap: anywhere; }
 .post-text { display: grid; gap: var(--sp-4); justify-items: start; min-width: 0; }

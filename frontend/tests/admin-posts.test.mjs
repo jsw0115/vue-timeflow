@@ -205,6 +205,13 @@ test('20건이 넘으면 쪽을 넘기고, 마지막 쪽의 마지막 글을 지
   assert.equal(calls.at(-1), 'GET community?page=0')
 })
 
+test('목록 줄의 클래스 이름은 전역 게시글 스타일과 겹치지 않는다', () => {
+  const styles = ['styles.css', 'typography.css'].map(read).join('\n')
+  const classes = [...read(VIEW).split('<style scoped>')[1].matchAll(/\.((?:admin-)?post-[a-z-]+)/g)].map((match) => match[1])
+  assert.ok(classes.length)
+  assert.deepEqual(classes.filter((name) => new RegExp(`\\.${name}(?![\\w-])`).test(styles)), [])
+})
+
 test('화면 문구는 영어 사전에 있고 감사 로그는 지우기를 한국어로 보인다', () => {
   const keys = [...read(VIEW).matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)].map((m) => m[1])
   assert.ok(keys.length > 10)
