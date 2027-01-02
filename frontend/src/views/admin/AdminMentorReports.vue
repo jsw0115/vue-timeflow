@@ -14,6 +14,7 @@ import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TbBadge from '../../design-system/components/TbBadge.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import AdminSanctionDialog from './AdminSanctionDialog.vue'
 
 const CONFIRMS = {
   HIDE: { title: '신고된 내용을 숨길까요?', description: '다른 사람에게 보이지 않게 되고, 글을 숨기면 거기에 달린 답변과 댓글도 안 보여요. 이 화면에서 되돌릴 수 없어요.', confirmLabel: '숨김' },
@@ -36,6 +37,7 @@ const loadError = ref('')
 const listError = ref('')
 const notice = ref('')
 const busy = ref('')
+const sanctioning = ref(null) // 제재할 사람 { userId, name }
 let latest = 0
 async function load(at = page.value) {
   const ticket = ++latest
@@ -65,6 +67,7 @@ watch(() => adminVerify.done, (done) => { if (done) listError.value = '' })
 const date = (value) => formatDate(value, bodyLocale.value, { year: 'numeric', month: 'long', day: 'numeric' })
 const author = (row) => row.author ?? authors.value[row.id]
 const canHideForNow = (row) => row.targetKind !== 'PROFILE' && !row.purged && Boolean(row.body) && !row.hiddenAt
+const authorName = (row) => author(row).nickname || tr('계정 {id}', { id: author(row).userId.slice(0, 8) })
 const needsCheck = (row) => row.anonymous && !row.authorChecked && !authors.value[row.id]
 /** 같은 버튼이 행마다 있어, 화면의 글자를 앞에 두고 몇 번째 신고인지 덧붙인다. */
 const named = (action, row, index) => tr('{action}: {n}번째 신고, {kind}, {reason}', { action: tr(action), n: index + 1, kind: tr(KINDS[row.targetKind]), reason: tr(row.reason) })
@@ -129,6 +132,11 @@ async function handle(row, action) {
   await nextTick()
   await refocus(rowFocus(row, at))
 }
+function sanctioned() {
+  sanctioning.value = null
+  listError.value = ''
+  notice.value = tr('제재했어요. 대상에게 알림이 가요.')
+}
 </script>
 
 <template>
@@ -157,7 +165,7 @@ async function handle(row, action) {
         <p v-else class="mr-note">{{ row.reportedBody ? tr('지금은 지워진 글이에요.') : tr('내용이 지워져 볼 수 없어요') }}</p>
         <p class="mr-meta">
           <TbBadge v-if="row.anonymous" variant="status" :label="tr('익명')" />
-          <span v-if="author(row)">{{ tr('작성자: {name}', { name: author(row).nickname || tr('계정 {id}', { id: author(row).userId.slice(0, 8) }) }) }}</span>
+          <span v-if="author(row)">{{ tr('작성자: {name}', { name: authorName(row) }) }}</span>
         </p>
         <p v-if="row.hiddenAt" class="mr-note">{{ tr('{date}부터 가렸어요. 30일이 지나면 다시 보여요.', { date: date(row.hiddenAt) }) }}</p>
         <p v-if="!row.purged && needsCheck(row)" class="mr-note">{{ tr('작성자를 확인한 뒤에 자격을 해제할 수 있어요. 확인한 기록은 감사 로그에 남아요.') }}</p>
@@ -169,6 +177,8 @@ async function handle(row, action) {
             <TbButton class="mr-warn" :aria-label="named('경고', row, index)" :loading="busy === 'WARN:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'WARN')">{{ tr('경고') }}</TbButton>
             <TbButton :id="'mr-revoke-' + row.id" class="mr-revoke" variant="destructive" :aria-label="named('자격 해제', row, index)" :loading="busy === 'REVOKE:' + row.id" :disabled="Boolean(busy) || needsCheck(row)" :disabled-reason="needsCheck(row) ? tr('작성자를 확인한 뒤에 자격을 해제할 수 있어요.') : undefined" @click="handle(row, 'REVOKE')">{{ tr('자격 해제') }}</TbButton>
           </template>
+          <!-- 익명 작성자는 작성자 확인을 누른 뒤에만 있다 -->
+          <TbButton v-if="!row.purged && author(row)" class="mr-sanction" :aria-label="named('작성자 제재', row, index)" :disabled="Boolean(busy)" @click="sanctioning = { userId: author(row).userId, name: authorName(row) }">{{ tr('작성자 제재') }}</TbButton>
           <TbButton class="mr-ignore" variant="ghost" :aria-label="named('무시', row, index)" :loading="busy === 'IGNORE:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'IGNORE')">{{ tr('무시') }}</TbButton>
         </div>
       </li>
@@ -179,6 +189,7 @@ async function handle(row, action) {
       <TbButton :disabled="page + 1 >= pages || Boolean(busy)" @click="turn(1)">{{ tr('다음 쪽') }}</TbButton>
     </div>
   </template>
+  <AdminSanctionDialog v-if="sanctioning" :target="sanctioning" @close="sanctioning = null" @done="sanctioned" />
 </template>
 
 <style scoped>

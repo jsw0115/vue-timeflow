@@ -11,6 +11,7 @@ import TbBadge from '../../design-system/components/TbBadge.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import TbTabs from '../../design-system/components/TbTabs.vue'
+import AdminSanctionDialog from './AdminSanctionDialog.vue'
 
 const client = createPostsClient({ request: adminRequest })
 const tab = ref('community')
@@ -20,6 +21,8 @@ const status = ref('loading')
 const loadError = ref('')
 const actionError = ref('')
 const busy = ref('')
+const sanctioning = ref(null) // 제재할 사람 { userId, name }
+const notice = ref('')
 const opened = ref({})
 const heading = ref(null)
 const pages = computed(() => Math.max(1, Math.ceil(data.value.total / data.value.size)))
@@ -43,11 +46,11 @@ async function load({ quiet = false } = {}) {
   }
 }
 onMounted(load)
-watch(tab, () => { page.value = 0; actionError.value = ''; load() })
+watch(tab, () => { page.value = 0; actionError.value = notice.value = ''; load() })
 async function turn(step) {
   if (busy.value) return
   const kind = tab.value
-  actionError.value = ''
+  actionError.value = notice.value = ''
   busy.value = 'page'
   page.value += step
   await load({ quiet: true })
@@ -55,7 +58,7 @@ async function turn(step) {
   await nextTick()
   if (tab.value === kind) (document.querySelector(`[data-row="${data.value.items[0]?.id}"] button`) || heading.value)?.focus()
 }
-const refresh = () => { actionError.value = ''; load() }
+const refresh = () => { actionError.value = notice.value = ''; load() }
 
 const OWN_REPORT = '내 글의 신고는 직접 처리할 수 없어요.'
 async function remove(row, index) {
@@ -64,7 +67,7 @@ async function remove(row, index) {
   const description = kind === 'community' ? '이 글을 지울까요? 댓글과 좋아요도 함께 없어지고 되돌릴 수 없어요.' : '이 선배 글을 숨길까요? 답변도 안 보이고 되돌릴 수 없어요.'
   if (!(await tbConfirm({ tone: 'destructive', title: tr('지우기'), description: tr(description), confirmLabel: tr('지우기') }))) return
   busy.value = row.id
-  actionError.value = ''
+  actionError.value = notice.value = ''
   // 숨긴 선배 글은 그 자리에 남아, 지금 줄이 아니라 뒤에 있던 줄을 찾는다
   const after = data.value.items.slice(index + 1).map((item) => item.id)
   try {
@@ -80,6 +83,12 @@ async function remove(row, index) {
   await nextTick()
   const next = after.map((id) => document.querySelector(`[data-row="${id}"] button`)).find(Boolean)
   ;(next || heading.value)?.focus()
+}
+
+function sanctioned() {
+  sanctioning.value = null
+  actionError.value = ''
+  notice.value = '제재했어요. 대상에게 알림이 가요.'
 }
 
 const long = (body) => String(body ?? '').length > 120 || String(body ?? '').split('\n').length > 3
@@ -98,6 +107,7 @@ const when = (value) => formatDate(value, localeState.locale, { dateStyle: 'medi
   <TbTabs v-model="tab" :label="tr('글 종류')" :tabs="[{ id: 'community', label: tr('커뮤니티') }, { id: 'mentor', label: tr('선배') }]">
     <template #[panel]>
       <p v-if="actionError" class="post-error" role="alert">{{ tr(actionError) }}</p>
+      <p v-if="notice" role="status">{{ tr(notice) }}</p>
       <TbStateView v-if="status === 'loading'" state="loading" :title="tr('새 글을 불러오는 중이에요')" />
       <TbStateView v-else-if="status === 'error'" state="error" :title="tr(loadError)" :action="{ label: tr('다시 시도'), onClick: refresh }" />
       <TbStateView v-else-if="!data.items.length" state="empty" :title="tr('새 글이 없어요')" />
@@ -118,7 +128,9 @@ const when = (value) => formatDate(value, localeState.locale, { dateStyle: 'medi
               </div>
               <span>{{ where(row) }}</span>
               <span>{{ when(row.createdAt) }}</span>
-              <span>
+              <span class="post-actions">
+                <!-- 익명 선배 글에는 작성자 칸이 없다 -->
+                <TbButton v-if="row.authorId" :aria-label="tr('{n}번째 글의 작성자 제재', { n: index + 1 })" :disabled="Boolean(busy)" @click="sanctioning = { userId: row.authorId, name: row.authorName || tr('계정 {id}', { id: row.authorId.slice(0, 8) }) }">{{ tr('작성자 제재') }}</TbButton>
                 <TbButton v-if="row.status !== 'HIDDEN'" variant="destructive" :aria-label="tr('{n}번째 글 지우기', { n: index + 1 })" :loading="busy === row.id" :disabled="Boolean(busy)" @click="remove(row, index)">{{ tr('지우기') }}</TbButton>
               </span>
             </li>
@@ -132,16 +144,17 @@ const when = (value) => formatDate(value, localeState.locale, { dateStyle: 'medi
       </template>
     </template>
   </TbTabs>
+  <AdminSanctionDialog v-if="sanctioning" :target="sanctioning" @close="sanctioning = null" @done="sanctioned" />
 </template>
 
 <style scoped>
-.admin-post-row { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, .6fr); }
+.admin-post-row { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, 1fr); }
 .post-list { list-style: none; margin: 0; padding: 0; }
 .post-list .row { padding-block: var(--sp-12); overflow-wrap: anywhere; }
 .post-text { display: grid; gap: var(--sp-4); justify-items: start; min-width: 0; }
 .post-text p { margin: 0; white-space: pre-wrap; }
 .post-text p.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.post-tags { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.post-tags, .post-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 .post-error { color: var(--c-danger); }
 .post-pages { display: flex; gap: var(--sp-12); align-items: center; justify-content: center; margin-top: var(--sp-12); }
 </style>

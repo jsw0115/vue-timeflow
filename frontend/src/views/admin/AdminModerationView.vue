@@ -1,12 +1,14 @@
 <script setup>
 // 신고 처리. 회원이 신고한 글·댓글은 신고 시점과 지금 내용을 보고 가리기·삭제·문제없음으로, 채팅 메시지와 이용자는 조치함·문제없음으로 처리한다(PR-10 UF-117 7-7, IMP-101).
-// 처리는 한 번만 할 수 있고 서버가 감사 로그를 남긴다. 처리하면 서버가 신고한 사람과 글쓴이에게 알린다.
+// 신고된 사람의 커뮤니티 이용은 행이나 제재 탭에서 제한한다. 처리는 한 번만 할 수 있고 서버가 감사 로그를 남긴다. 처리하면 서버가 신고한 사람과 글쓴이에게 알린다.
 import { tr } from '../../store/locale'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TbTabs from '../../design-system/components/TbTabs.vue'
 import AdminMentorReports from './AdminMentorReports.vue'
+import AdminSanctionDialog from './AdminSanctionDialog.vue'
+import AdminSanctions from './AdminSanctions.vue'
 import { adminClient, adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { createModerationClient, decisionLabel, isChatReport, isPending, isPostReport, isUserReport, reportedUser, wordingChanged } from '../../features/admin/moderation.mjs'
@@ -22,6 +24,8 @@ const status = ref('loading')
 const loadError = ref('')
 const listMessage = ref('')
 const busy = ref('')
+const sanctioning = ref(null) // 제재할 사람 { userId, name }
+const notice = ref('')
 const pages = computed(() => Math.max(1, Math.ceil(data.value.total / data.value.size)))
 
 let latest = 0
@@ -50,12 +54,12 @@ async function loadNames() {
   } catch { names.value = new Map() }
 }
 async function refresh() {
-  listMessage.value = ''
+  listMessage.value = notice.value = ''
   await load()
   if (status.value === 'ready') await loadNames()
 }
 onMounted(refresh)
-watch(filter, () => { listMessage.value = ''; status.value = 'loading'; load(0) })
+watch(filter, () => { listMessage.value = notice.value = ''; status.value = 'loading'; load(0) })
 const who = (id) => names.value.get(id) ?? tr('계정 {id}', { id: String(id ?? '').slice(0, 8) })
 
 const text = (title, body) => [title, body].filter(Boolean).join('\n')
@@ -69,7 +73,7 @@ function rowFocus(report, at) {
 }
 async function turn(step) {
   if (busy.value) return
-  listMessage.value = ''
+  listMessage.value = notice.value = ''
   busy.value = 'page'
   const from = page.value
   await load(from + step)
@@ -89,7 +93,7 @@ async function decide(report, action) {
     confirmLabel: tr('글 삭제'),
   }))) return
   if (busy.value) return
-  listMessage.value = ''
+  listMessage.value = notice.value = ''
   busy.value = report.id
   const at = data.value.items.indexOf(report)
   let changed = true
@@ -101,6 +105,11 @@ async function decide(report, action) {
   busy.value = ''
   await refocus(rowFocus(report, at))
 }
+function sanctioned() {
+  sanctioning.value = null
+  listMessage.value = ''
+  notice.value = '제재했어요. 대상에게 알림이 가요.'
+}
 </script>
 
 <template>
@@ -109,7 +118,7 @@ async function decide(report, action) {
     <span v-if="status === 'ready' && tab === 'community'" class="badge" :class="pendingCount ? 'warn' : 'ok'">{{ tr('처리 대기 {n}건', { n: pendingCount }) }}</span>
   </div>
 
-  <TbTabs v-model="tab" :label="tr('신고 종류')" :tabs="[{ id: 'community', label: tr('커뮤니티') }, { id: 'mentor', label: tr('선배') }]">
+  <TbTabs v-model="tab" :label="tr('신고 종류')" :tabs="[{ id: 'community', label: tr('커뮤니티') }, { id: 'mentor', label: tr('선배') }, { id: 'sanctions', label: tr('제재') }]">
   <template #panel-community>
   <div class="page-tools">
     <div class="filter" role="group" :aria-label="tr('처리 상태 거르기')">
@@ -119,6 +128,7 @@ async function decide(report, action) {
     <button type="button" class="button-secondary" @click="refresh">{{ tr('새로 불러오기') }}</button>
   </div>
   <p v-if="listMessage" class="input-field-help" data-state="error" role="alert">{{ tr(listMessage) }}</p>
+  <p v-if="notice" class="input-field-help" role="status">{{ tr(notice) }}</p>
 
   <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('신고를 불러오는 중이에요.') }}</p>
   <div v-else-if="status === 'error'" class="empty-state" role="status"><p>{{ tr(loadError) }}</p><button type="button" class="button-secondary" @click="refresh">{{ tr('다시 시도') }}</button></div>
@@ -150,6 +160,7 @@ async function decide(report, action) {
             <button type="button" class="review" :disabled="Boolean(busy)" :aria-label="tr('문제없음으로 처리: {reason}', { reason: report.reason })" @click="decide(report, 'IGNORE')">{{ tr('문제없음') }}</button>
           </template>
           <span v-else class="tag">{{ tr(decisionLabel(report)) }}</span>
+          <button v-if="reportedUser(report)" type="button" class="review" :disabled="Boolean(busy)" :aria-label="tr('{name}님 제재', { name: who(reportedUser(report)) })" @click="sanctioning = { userId: reportedUser(report), name: who(reportedUser(report)) }">{{ tr('작성자 제재') }}</button>
         </span>
       </div>
       <p v-if="!data.items.length" class="empty-state" role="status">{{ filter === 'pending' ? tr('처리할 신고가 없어요. 회원이 글, 댓글, 채팅 메시지, 이용자를 신고하면 여기에 보여요.') : tr('아직 처리한 신고가 없어요. 처리 대기에서 신고를 처리해 보세요.') }}</p>
@@ -163,7 +174,9 @@ async function decide(report, action) {
   </template>
   </template>
   <template #panel-mentor><AdminMentorReports /></template>
+  <template #panel-sanctions><AdminSanctions /></template>
   </TbTabs>
+  <AdminSanctionDialog v-if="sanctioning" :target="sanctioning" @close="sanctioning = null" @done="sanctioned" />
 </template>
 
 <style scoped>
