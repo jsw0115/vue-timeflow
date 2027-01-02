@@ -380,6 +380,20 @@ test('끝을 알리지 않고 사라진 창은 60초까지만 기다린다', asy
   } finally { channel.close() }
 })
 
+test('같은 시작 알림이 되풀이돼도 처음 것의 60초만 기다린다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const w = await signedIn(), channel = new BroadcastChannel('timeflow.auth.v1'), began = async () => { channel.postMessage({ type: 'changing', userId: 'u1', id: 'same', password: true }); await flush() }
+  try {
+    await began()
+    live.clear()
+    const reading = follow(read(w))
+    await refreshSent(t)
+    await began()
+    for (const ms of [60000, 1000]) { t.mock.timers.tick(ms); await flush() }
+    assert.deepEqual([reading.state, w.session.userId, w.sessionNotice.ended], ['done', undefined, true])
+  } finally { channel.close() }
+})
+
 test('다른 계정으로 바꾼 창은 앞 계정의 변경을 기다리지 않는다', async () => {
   const w = await signedIn(), gate = hold(CHANGE), changing = change(w)
   await until(() => calls(CHANGE).length); await flush()

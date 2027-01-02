@@ -107,8 +107,8 @@ if (authChannel) authChannel.onmessage = ({ data }) => {
   // 같은 계정의 창끼리만 주고받는다(IMP-042)
   if (!data?.userId || data.userId !== session.userId) return
   if (data.type === 'logout') endSession().catch(() => {})
-  // 보낸 창이 끝을 알리지 못하고 닫혀도 그 요청의 한도까지만 기다린다
-  else if (data.type === 'changing') began(data.id, { userId: data.userId, password: data.password, timer: setTimeout(() => finished(data.id, true), REFRESH_LIMIT_MS) })
+  // 보낸 창이 끝을 알리지 못하고 닫혀도 그 요청의 한도까지만 기다린다. 이미 아는 것은 다시 세지 않는다
+  else if (data.type === 'changing') changes.has(data.id) || began(data.id, { userId: data.userId, password: data.password, timer: setTimeout(() => finished(data.id, true), REFRESH_LIMIT_MS) })
   // 내가 들고 있던 바로 그 토큰의 다음 것만 받는다. 비밀번호 변경(all)은 이 계정의 앞 토큰을 모두 끊으므로 따로 로그인한 창도 받는다(DEC-174)
   // 관리자의 다시 확인(login)은 이 로그인의 앞 토큰을 모두 끊는다. 그사이 내가 갱신한 토큰도 끊겼으므로, 내 지난 토큰에서 나온 것도 받는다
   else if (data.type === 'tokens' && !outdated(data) && (data.all || data.from === session.refreshToken || (data.login && session.prior?.includes(mark(data.from))))) { renew(session.refreshToken, data); heard() }

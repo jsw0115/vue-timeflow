@@ -61,6 +61,11 @@ const TbModal = { props: ['title', 'size', 'dirty'], emits: ['close'], setup: (p
 const inside = (el) => [el, ...el.kids.flatMap(inside)]
 const textOf = (el) => inside(el).map((each) => each.text).join('')
 const flush = async () => { for (let n = 0; n < 30; n++) await new Promise(setImmediate) }
+// 창은 발급한 값이 보인 직후의 닫기를 잠깐 받지 않는다. 그 시간이 지난 것으로 한다
+let skipped = 0
+const clock = performance.now.bind(performance)
+performance.now = () => clock() + skipped
+const later = () => { skipped += 1000 }
 
 let S, A, L, parts, view
 /** 이름이 label인 단추. 막힌 까닭을 읽어 주는 숨은 글은 이름이 아니다. */
@@ -142,7 +147,7 @@ test('발급하면 값과 만료 시각을 한 번 보이고, 닫으면 어디�
   assert.deepEqual([within('input').length, inside(box()).includes(document.activeElement)], [0, true], '누른 단추가 사라지면 창 안의 안내가 포커스를 받는다')
   await press('복사')
   assert.deepEqual([copied, textOf(box()).includes('복사했어요')], [[VALUE], true])
-  box().on.close(); await flush()
+  later(); box().on.close(); await flush()
   assert.deepEqual([box(), view.text().includes(VALUE), document.activeElement === opener], [undefined, false, true])
   await open('active')
   assert.deepEqual([textOf(box()).includes(VALUE), field().value, Boolean(discard().checked)], [false, '', false], '다시 열면 처음부터다')
@@ -165,20 +170,20 @@ test('정지 계정은 폐기를 켠 채 고정하고 정지 해제와 함께 �
   assert.deepEqual(calls(ISSUE('stopped')).map((each) => each.given), [{ currentPassword: PASSWORD, discardPassword: true, unsuspend: true }])
   assert.ok(textOf(box()).includes(VALUE), '목록을 다시 불러와도 값은 그대로 보인다')
   assert.deepEqual([exact(UNSUSPEND_LABEL).length, calls(LIST).length], [0, 1])
-  await press('닫기')
+  later(); await press('닫기')
   assert.equal(textOf(document.activeElement).trim(), ISSUE_LABEL, '이름이 바뀐 같은 단추로 돌아간다')
 })
 
 test('목록에서 줄이 사라지면 남은 단추로, 줄이 남고 단추가 사라지면 같은 줄로 포커스가 간다', async () => {
   await open('active')
   people = people.map((each) => (each.id === 'active' ? { ...each, role: 'ADMIN', roles: ['ADMIN_OPS'] } : each))
-  await type(PASSWORD); await press(SEND); await press('닫기')
+  await type(PASSWORD); await press(SEND); later(); await press('닫기')
   assert.equal(document.activeElement['data-user'], 'active')
   await open('mentor')
   people = people.filter((each) => each.id !== 'mentor')
   await type(PASSWORD); await press(SEND)
   assert.ok(textOf(box()).includes(VALUE))
-  await press('닫기')
+  later(); await press('닫기')
   assert.equal(textOf(document.activeElement).trim(), UNSUSPEND_LABEL)
 })
 
@@ -227,6 +232,14 @@ test('빈 비밀번호는 보내지 않고, 틀림과 잠김은 칸의 오류로
   assert.equal(calls(CHECK('active')).length, 1, '거절됐다고 확인 자료를 저절로 다시 읽지 않는다')
 })
 
+test('값이 보인 직후에 이어진 누름과 Esc로는 닫히지 않고, 잠깐 뒤에는 닫힌다', async () => {
+  await open('active'); await type(PASSWORD); await press(SEND)
+  await press('닫기'); box().on.close(); await flush()
+  assert.ok(box() && textOf(box()).includes(VALUE), '값을 보기 전에 사라지지 않는다')
+  later(); await press('닫기')
+  assert.equal(box(), undefined)
+})
+
 test('보내는 동안에는 두 번 보내지 않고 닫히지 않는다', async () => {
   await open('active')
   let release; const held = new Promise((done) => { release = done })
@@ -246,7 +259,7 @@ test('답을 받지 못하면 다시 발급하라고 알리고, 그사이 풀린
     assert.deepEqual([alerts().includes(LOST), field().value, exact(SEND, box()).length], [true, '', 1])
     await type(PASSWORD); await press(SEND)
     assert.deepEqual([calls(ISSUE('stopped')).at(-1).given.unsuspend, textOf(box()).includes(VALUE)], [undefined, true])
-    await press('닫기')
+    later(); await press('닫기')
     people = PEOPLE(); view.app.unmount(); view = await drawn('views/admin/AdminUsersView.vue', {}, parts); await flush()
   }
 })
@@ -261,8 +274,9 @@ test('답과 목록을 모두 받지 못했어도 다음 거절에서 목록을 
   next(ISSUE('stopped'), () => reply(400, null, REFUSED))
   await type(PASSWORD); await press(SEND_UNSUSPEND)
   assert.deepEqual([alerts().includes(REFUSED), exact(SEND, box()).length], [true, 1])
+  assert.deepEqual([Boolean(discard().checked), Boolean(discard().disabled)], [true, false], '폐기는 켜진 채 남고, 직접 끌 수 있다')
   await type(PASSWORD); await press(SEND)
-  assert.deepEqual([calls(ISSUE('stopped')).at(-1).given.unsuspend, textOf(box()).includes(VALUE)], [undefined, true])
+  assert.deepEqual([calls(ISSUE('stopped')).at(-1).given, textOf(box()).includes(VALUE)], [{ currentPassword: PASSWORD, discardPassword: true }, true])
 })
 
 test('창을 연 사이 정지된 계정이면 거절을 받은 뒤 정지 해제하고 발급하는 모양으로 바뀐다', async () => {

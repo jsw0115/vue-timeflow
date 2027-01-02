@@ -40,6 +40,8 @@ const ready = computed(() => state.value === 'ready' && !blocked.value)
 const timesOf = ({ signedInAt, lastSeenAt }) => [signedInAt ? tr('로그인 {date}', { date: timeText(signedInAt) }) : tr('로그인 시각을 확인할 수 없어요'), lastSeenAt && tr('마지막 이용 {time}', { time: timeText(lastSeenAt) })].filter(Boolean).join(' · ')
 
 const discard = ref(false)
+// 정지를 풀 때는 꼭 폐기한다. 창을 연 사이 정지가 풀려도 고른 대로 남고, 그때는 직접 끌 수 있다
+watch(suspended, (on) => { if (on) discard.value = true }, { immediate: true })
 const password = ref('')
 const passwordError = ref('')
 const error = ref('')
@@ -51,7 +53,9 @@ const result = ref(null)
 const copied = ref('')
 const noteId = useId()
 watch(() => adminVerify.done, (done) => { if (done) error.value = loadError.value = '' })
-function close() { if (!busy.value) emit('close') }
+/** [발급하기] 자리에 [닫기]가 온다. 이어서 누른 것에 값을 보기 전에 닫히지 않게, 보인 뒤 0.5초는 받지 않는다. */
+let shownAt = -Infinity
+function close() { if (!busy.value && performance.now() - shownAt > 500) emit('close') }
 
 async function issue() {
   if (busy.value || !ready.value) return
@@ -60,7 +64,8 @@ async function issue() {
   if (passwordError.value) return reveal(passwordBox)
   busy.value = true
   try {
-    issued.value = await adminClient.issueTemporaryPassword(props.user, { currentPassword: password.value, discardPassword: suspended.value || discard.value, unsuspend: suspended.value || undefined })
+    issued.value = await adminClient.issueTemporaryPassword(props.user, { currentPassword: password.value, discardPassword: discard.value, unsuspend: suspended.value || undefined })
+    shownAt = performance.now()
     void props.refresh()
     await nextTick()
     result.value?.focus()
@@ -109,7 +114,7 @@ async function copy() {
       </section>
       <TbBanner v-if="blocked" tone="warning">{{ blocked }}</TbBanner>
       <form novalidate @submit.prevent="issue">
-        <label class="check-field"><input type="checkbox" :checked="suspended || discard" :disabled="suspended || busy" :aria-describedby="suspended ? noteId : undefined" @change="discard = $event.target.checked" />{{ tr('기존 비밀번호 폐기(유출이 의심될 때)') }}</label>
+        <label class="check-field"><input type="checkbox" :checked="discard" :disabled="suspended || busy" :aria-describedby="suspended ? noteId : undefined" @change="discard = $event.target.checked" />{{ tr('기존 비밀번호 폐기(유출이 의심될 때)') }}</label>
         <p v-if="suspended" :id="noteId" class="temporary-note">{{ tr('정지를 풀면서 발급할 때는 기존 비밀번호를 꼭 폐기해요.') }}</p>
         <div ref="passwordBox" aria-live="polite">
           <TbField v-slot="{ id, describedby, invalid }" :label="tr('현재 비밀번호')" :help="tr('내 계정의 비밀번호를 입력해 주세요.')" :error="tr(passwordError)">
