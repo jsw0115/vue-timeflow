@@ -5,6 +5,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
 import kr.timebar.diary.TimebarDiaryApplication;
+import kr.timebar.diary.auth.AccountRecoveryStore;
 import kr.timebar.diary.auth.AdminTwoFactorStore;
 import kr.timebar.diary.auth.AuthService;
 import kr.timebar.diary.auth.SignupLimiter;
@@ -35,6 +36,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -88,6 +93,7 @@ class UserTwoFactorHttpTest {
     @Autowired AuthService auth;
     @Autowired UserRepository users;
     @Autowired AdminTwoFactorStore twoFactor;
+    @Autowired AccountRecoveryStore recovery;
     @Autowired AdminTwoFactorProperties properties;
     @Autowired JwtTokenProvider jwt;
     @Autowired PlatformTransactionManager transactions;
@@ -633,6 +639,86 @@ class UserTwoFactorHttpTest {
         ok(roles(target.id(), access, List.of()));
         ok(roles(ops.id(), access, List.of("ADMIN_OPS")));
         ok(roles(member().getId(), access, List.of("ADMIN_OPS")));
+    }
+
+    // --- 초기화와 임시 비밀번호 사이의 72시간, 관리자 역할(DEC-347) ---
+
+    private Reply issue(String user, String access) throws Exception { return post("/api/admin/users/" + user + "/temporary-password", access, CONFIRM); }
+    /** 막힌 시각은 요청한 관리자의 시간대로, 적힌 때에는 할 수 있게 분을 올려 적는다. */
+    private static String gap(LocalDateTime lastUtc, String zone) {
+        return "2단계 인증 초기화나 임시 비밀번호 발급 뒤 72시간이 지나야 해요. "
+                + lastUtc.plusHours(72).plusSeconds(59).atOffset(ZoneOffset.UTC).atZoneSameInstant(ZoneId.of(zone)).format(DateTimeFormatter.ofPattern("M월 d일 HH:mm")) + "부터 할 수 있어요.";
+    }
+    private void passed(String column, String user, Duration age) { jdbc.update("UPDATE account_recovery SET " + column + "=? WHERE user_id=?", LocalDateTime.now(ZoneOffset.UTC).minus(age), user); }
+
+    @Test void issuingWaitsSeventyTwoHoursAfterAReset() throws Exception {
+        var target = enrolled();
+        String access = signedIn(superAdmin());
+        ok(reset(target.id(), access, CONFIRM));
+        var at = recovery.find(target.id()).twoFactorResetUtc();
+        assertTrue(Duration.between(at, LocalDateTime.now(ZoneOffset.UTC)).toSeconds() < 30);
+        refused(409, gap(at, "Asia/Seoul"), issue(target.id(), access));
+
+        enroll(target.id(), TwoFactorSecrets.newRecoveryCodes());
+        ok(reset(target.id(), access, CONFIRM)); // 초기화끼리는 기다리지 않는다
+        passed("two_factor_reset_utc", target.id(), Duration.ofHours(72).minusMinutes(1));
+        refused(409, null, issue(target.id(), access));
+        passed("two_factor_reset_utc", target.id(), Duration.ofHours(72));
+        ok(issue(target.id(), access));
+    }
+
+    /** 임시 비밀번호를 이미 썼어도 발급한 때부터 센다. */
+    @Test void aResetWaitsSeventyTwoHoursAfterIssuing() throws Exception {
+        var target = enrolled(); var boss = superAdmin();
+        jdbc.update("UPDATE users SET tz='America/New_York' WHERE id=?", boss.id());
+        String access = signedIn(boss);
+        ok(issue(target.id(), access));
+        ok(issue(target.id(), access)); // 다시 발급은 바로 된다
+        recovery.dropTemporary(target.id());
+        refused(409, gap(recovery.find(target.id()).temporaryIssuedUtc(), "America/New_York"), reset(target.id(), access, CONFIRM));
+        assertEquals(11, rows(target.id()));
+        assertNull(recovery.find(target.id()).twoFactorResetUtc());
+
+        passed("temp_issued_utc", target.id(), Duration.ofHours(72).minusMinutes(1));
+        refused(409, null, reset(target.id(), access, CONFIRM));
+        passed("temp_issued_utc", target.id(), Duration.ofHours(72));
+        ok(reset(target.id(), access, CONFIRM));
+    }
+
+    @Test void anAccountWithATemporaryPasswordLeftIsNotPromoted() throws Exception {
+        var target = member();
+        String access = signedIn(superAdmin()), message = "임시 비밀번호가 남아 있는 계정이에요. 그 사람이 로그인하거나 새 비밀번호를 정한 뒤에 관리자 역할을 주세요.";
+        ok(issue(target.getId(), access));
+        refused(409, message, roles(target.getId(), access, List.of("ADMIN_OPS")));
+        jdbc.update("UPDATE account_recovery SET temp_expires_utc=? WHERE user_id=?", LocalDateTime.now(ZoneOffset.UTC).minusDays(3), target.getId());
+        refused(409, message, roles(target.getId(), access, List.of("ADMIN_OPS")));
+        assertEquals(0, storedRoles(target.getId()));
+        assertEquals(UserRole.USER, users.findById(target.getId()).orElseThrow().getRole());
+        ok(roles(target.getId(), access, List.of()));
+        assertTrue(recovery.find(target.getId()).temporaryLeft());
+
+        ok(login(target)); // 원래 비밀번호로 로그인하면 지워진다
+        ok(roles(target.getId(), access, List.of("ADMIN_OPS")));
+    }
+
+    @Test void aPromotionWaitingBehindAnIssueIsRefused() throws Exception {
+        var target = member();
+        String access = signedIn(superAdmin());
+        refused(409, null, overlapped(() -> { users.findByIdForUpdate(target.getId()); recovery.issueTemporary(target.getId(), LocalDateTime.now(ZoneOffset.UTC).plusHours(24)); },
+                () -> roles(target.getId(), access, List.of("ADMIN_OPS"))));
+        assertEquals(0, storedRoles(target.getId()));
+    }
+
+    @Test void gettingAnAdministratorRoleEndsTheResetCode() throws Exception {
+        var target = member();
+        String access = signedIn(superAdmin());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> recovery.issueCode(target.getId()));
+        ok(roles(target.getId(), access, List.of()));
+        assertTrue(recovery.find(target.getId()).codeIssued(), "관리자 역할이 아니면 그대로다");
+
+        ok(roles(target.getId(), access, List.of("ADMIN_OPS")));
+
+        assertFalse(recovery.find(target.getId()).codeIssued());
     }
 
     /** 되살리면 같은 앱으로 로그인한다. 30일 뒤에 지우는 것은 WithdrawalHttpTest가 본다. */

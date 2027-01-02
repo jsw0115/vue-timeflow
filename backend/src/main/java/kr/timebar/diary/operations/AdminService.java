@@ -189,8 +189,12 @@ public class AdminService {
         // 스위치를 끈 서버의 관리자는 코드를 묻지 않으므로, 스스로 켠 사람의 확인이 역할을 받는 것만으로 없어지지 않게 한다
         if (!twoFactorSwitch.isEnabled() && account.getRole() == UserRole.USER && AccountRole.hasAdmin(next) && twoFactor.registered(id))
             throw new ApiException(ErrorCode.CONFLICT, "2단계 인증을 켠 계정이에요. 서버의 2단계 인증을 켠 뒤에 관리자로 바꿔 주세요.");
+        // 관리자는 재설정 코드도 임시 비밀번호도 쓰지 않는다(DEC-347). 만료된 것도 남아 있으면 기다린다
+        if (AccountRole.hasAdmin(next) && recovery.find(id).temporaryLeft())
+            throw new ApiException(ErrorCode.CONFLICT, "임시 비밀번호가 남아 있는 계정이에요. 그 사람이 로그인하거나 새 비밀번호를 정한 뒤에 관리자 역할을 주세요.");
         roles.replace(id, next, CurrentUser.id()); // 관리자 역할이 빠져도 인증 앱 등록은 그대로다(DEC-270)
         account.changeAdminState(AccountRole.hasAdmin(next) ? UserRole.ADMIN : UserRole.USER, account.getStatus()); revoke(account);
+        if (AccountRole.hasAdmin(next)) recovery.clear(id);
         var added = next.stream().filter(role -> !before.contains(role)).map(Enum::name).sorted().toList();
         var removed = before.stream().filter(role -> !next.contains(role)).map(Enum::name).sorted().toList();
         audit("USER_ROLES", id, Map.of("added", added, "removed", removed));
@@ -202,10 +206,11 @@ public class AdminService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public UserEntity lockForTwoFactorReset(String id) {
-        var account = lockedWithActor(id, false).get(id);
+        var locked = lockedWithActor(id, false); var account = locked.get(id);
         require();
         if (id.equals(CurrentUser.id())) throw new ApiException(ErrorCode.CONFLICT, "자신의 2단계 인증은 초기화할 수 없어요. 인증 앱 바꾸기를 써 주세요.");
         if (account.getRole() != UserRole.ADMIN && !twoFactor.registered(id)) throw new ApiException(ErrorCode.CONFLICT, "인증 앱을 등록하지 않은 계정이에요.");
+        requireRecoveryGap(locked.get(CurrentUser.id()), recovery.find(id).temporaryIssuedUtc());
         return account;
     }
     /** 비밀번호를 잃은 사람이 본인인지 견줄 자료(DEC-345). 끝난 로그인도 정리 전까지 들어 있고, 볼 때마다 감사 로그에 남긴다. */
