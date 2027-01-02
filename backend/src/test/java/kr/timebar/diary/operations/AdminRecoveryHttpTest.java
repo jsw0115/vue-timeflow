@@ -405,6 +405,19 @@ class AdminRecoveryHttpTest {
         ok(200, issue(boss, target.id()));
     }
 
+    @Test void suspendingOrDeletingEndsTheTemporaryPassword() throws Exception {
+        var boss = boss();
+        for (String closed : List.of("SUSPENDED", "DELETED")) {
+            var target = member();
+            String temporary = ok(200, issue(boss, target.id())).data().path("temporaryPassword").asString();
+            ok(200, update(boss, target.id(), closed));
+            assertFalse(left(target));
+            ok(200, update(boss, target.id(), "ACTIVE"));
+            refused(401, null, login(target.email(), temporary));
+            ok(200, login(target.email(), PASSWORD));
+        }
+    }
+
     // 4. 겹친 요청
 
     @Test void aRequestWaitingForTheAccountSeesWhatChangedMeanwhile() throws Exception {
