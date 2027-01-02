@@ -7,7 +7,7 @@ const blank = () => ({ busy: false, result: null })
 /**
  * 프로필 화면이 보이는 상태. 화면을 떠났다 돌아와도 이어지게 모듈에 둔다. 비밀번호는 넣지 않는다.
  * busy면 changePassword를 부르지 않는다. 답을 기다리는 동안 또 바꾸면 첫 변경이 둘째의 토큰을 끊어 로그아웃된다.
- * result는 마지막 답이고, 30초 뒤에 늦게 온 답도 넣는다: { status: 'changed' | 'unknown' } 또는 { status: 'refused', code, message }.
+ * result는 마지막 답이다: { status: 'changed' | 'unknown' } 또는 { status: 'refused', code, message }.
  */
 export const passwordChange = reactive(blank())
 let turn = null // 마지막으로 보낸 변경. 계정이 바뀌면 비워 앞 계정의 답을 버린다
@@ -24,11 +24,8 @@ export async function changePassword({ currentPassword, newPassword, code, recov
   const mine = turn = {}
   const show = (values) => { if (turn === mine) Object.assign(passwordChange, values) }
   show({ busy: true, result: null })
-  let late
   try {
-    const answer = await replaceTokens('/api/user/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword, code, recoveryCode }) })
-    late = answer.late
-    const result = read(answer)
+    const result = read(await replaceTokens('/api/user/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword, code, recoveryCode }) }))
     if (result.status === 'refused') throw Object.assign(new Error(result.message), { status: result.code })
     show({ result })
     return result
@@ -36,8 +33,6 @@ export async function changePassword({ currentPassword, newPassword, code, recov
     show({ result: { status: 'refused', code: error.status, message: error.message } })
     throw error
   } finally {
-    // 30초에 unknown을 줘도 요청은 살아 있다. 끝날 때까지 다시 보내지 못하게 하고, 늦게 온 답으로 결과를 고친다
-    if (late) late.then(read, () => ({ status: 'unknown' })).then((result) => show({ busy: false, result }))
-    else show({ busy: false })
+    show({ busy: false })
   }
 }

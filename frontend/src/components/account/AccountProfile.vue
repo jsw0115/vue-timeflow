@@ -93,7 +93,7 @@ const errorOf = (key) => (tried.value && problems.value[key]) || refused.value[k
 const outcome = computed(() => {
   const { status, code, message } = passwordChange.result ?? {}
   if (status === 'changed') return { tone: 'success', icon: 'success', text: tr('비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.') }
-  if (status === 'unknown') return { tone: 'warning', icon: 'warning', text: tr('비밀번호가 바뀌었는지 알 수 없어요. 로그아웃되면 새 비밀번호로 먼저 로그인해 보세요.') }
+  if (status === 'unknown') return { tone: 'warning', icon: 'warning', text: tr('결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.') }
   if (status === 'refused' && !Object.keys(refused.value).length) return { tone: 'danger', icon: 'alert', text: code === 409 ? tr('비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.') : code === 400 ? `${tr('비밀번호를 바꾸지 못했어요.')} ${tr(message)}` : tr(message) }
   return null
 })
@@ -110,7 +110,7 @@ async function submitPassword() {
   entry.value = { ...entry.value, text: '' } // 한 번 보낸 코드는 다시 쓸 수 없다
   await changePassword({ currentPassword: typed.value.current, newPassword: typed.value.next, ...proof }).catch(() => { /* 이유는 passwordChange.result로 보인다 */ })
 }
-// 30초 뒤에 늦게 온 답도 바로 온 답처럼 다룬다
+// 화면을 떠났다 돌아온 뒤에 온 답도 바로 온 답처럼 다룬다
 watch(() => passwordChange.result, (result) => {
   if (!result) return
   if (result.status === 'changed') { typed.value = blank(); tried.value = false }

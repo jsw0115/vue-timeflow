@@ -76,7 +76,7 @@ const endLines = computed(() => [
 /** 안내만 닫는다. 보관한 내용은 남는다. */
 function closeEnd() {
   if (session.userId) everywhere.failure = ''
-  sessionNotice.ended = sessionNotice.lostBoard = sessionNotice.lostDraft = false
+  sessionNotice.ended = sessionNotice.lostBoard = sessionNotice.lostDraft = sessionNotice.changeUnknown = false
   closeKeptNotices()
 }
 // 본문 바로가기: 주소(해시 라우터 포함)를 건드리지 않고 본문 영역으로 초점만 옮긴다

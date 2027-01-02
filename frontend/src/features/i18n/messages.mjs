@@ -8,6 +8,7 @@ export const SHELL = {
   sessionEnded: { ko: '로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.', en: "You've been signed out. The records shown now are the ones in this browser. Sign in again to see your account records." },
   sessionKept: { ko: '로그인이 끝났어요. 적던 내용은 이 탭에 1시간 동안 보관해요. 같은 계정으로 로그인하면 다시 채워요.', en: "Your session ended. We'll keep what you were writing in this tab for 1 hour. Sign in with the same account to get it back." },
   sessionKeptApp: { ko: '로그인이 끝났어요. 적던 내용은 앱을 켜 둔 동안 1시간까지 보관해요. 같은 계정으로 로그인하면 다시 채워요.', en: "Your session ended. We'll keep what you were writing for up to 1 hour while the app stays open. Sign in with the same account to get it back." },
+  changeUnknown: { ko: '비밀번호 변경의 결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.', en: "We couldn't confirm whether your password changed. Try your new password first, then your old one." },
   keptMissed: { ko: '로그인이 끝나서, 적던 내용 중 보관하지 못한 것이 있어요.', en: "Your session ended and some of what you were writing couldn't be kept." },
   keptOther: { ko: '이 탭에 보관하던 내용은 다른 계정의 것이라 지웠어요.', en: "The kept writing belonged to another account, so we deleted it." },
   keptExpired: { ko: '보관 시간이 지나 적던 내용을 지웠어요.', en: "The kept writing expired and was deleted." },

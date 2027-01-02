@@ -160,6 +160,7 @@ function social(provider) {
         <h2>{{ tr('로그인') }}</h2>
         <p v-if="sessionNotice.lostBoard && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.') }}</p>
         <p v-if="sessionNotice.lostDraft && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장하지 않은 업무 내용이 사라졌어요. 다시 로그인하면 마지막으로 저장한 내용을 볼 수 있어요.') }}</p>
+        <p v-if="sessionNotice.changeUnknown && !session.userId" class="input-field-help" role="status">{{ tr(SHELL.changeUnknown.ko) }}</p>
         <template v-if="!route.meta.adminSite && !session.userId">
           <p v-if="kept.notices.missed" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 적던 내용 중 보관하지 못한 것이 있어요.') }}</p>
           <p v-if="kept.notices.expired" class="input-field-help" role="status">{{ tr('보관 시간이 지나 적던 내용을 지웠어요.') }}</p>

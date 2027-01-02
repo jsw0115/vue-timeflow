@@ -13,7 +13,7 @@ const VIEW = 'views/settings/SettingsProfileView.vue', PANEL = 'components/accou
 const READ = 'GET /api/user/profile', TWO_FACTOR = 'GET /api/user/2fa', WRITE = 'PATCH /api/user/profile', CHANGE = 'PUT /api/user/password'
 const NOW = 'fake-now-1', NEXT = 'fake-next-2'
 const CHANGED = '비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.'
-const UNKNOWN = '비밀번호가 바뀌었는지 알 수 없어요. 로그아웃되면 새 비밀번호로 먼저 로그인해 보세요.'
+const UNKNOWN = '결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.'
 const NOT_CHANGED = '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'
 const LOCKED = '현재 비밀번호를 여러 번 틀려 비밀번호 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.'
 const RULE = '8~72자, 공백 없이, 영문·숫자·특수문자 중 2가지 이상'
@@ -269,7 +269,7 @@ test('다른 요청과 겹쳐 막히면(409) 서버 문장 대신 바꾸지 못�
   assert.deepEqual([view.status(), wrong(view), typed(view)], [NOT_CHANGED, [false, false, false], [NOW, NEXT, NEXT]])
 })
 
-test('30초 뒤에 온 늦은 답도 화면에 반영한다. 바뀌었으면 세 칸을 비우고, 거절이면 그 칸에 이유를 보이며, 5xx면 모른다고 둔다', async (t) => {
+test('59초에 온 답도 화면에 반영한다. 바뀌었으면 세 칸을 비우고, 거절이면 그 칸에 이유를 보이며, 5xx면 모른다고 둔다', async (t) => {
   for (const [answer, status, values, invalid] of [
     [undefined, CHANGED, ['', '', ''], [false, false, false]],
     [reply(400, null, '비밀번호가 맞지 않아요.'), '', [NOW, NEXT, NEXT], [true, false, false]],
@@ -280,8 +280,8 @@ test('30초 뒤에 온 늦은 답도 화면에 반영한다. 바뀌었으면 세
     await fill(view, NOW, NEXT, NEXT)
     t.mock.timers.enable({ apis: ['setTimeout'] })
     await view.submit('새 비밀번호')
-    t.mock.timers.tick(30000); await flush()
-    assert.deepEqual([view.status(), busy(view), typed(view)], [UNKNOWN, true, [NOW, NEXT, NEXT]])
+    t.mock.timers.tick(59000); await flush()
+    assert.deepEqual([view.status(), busy(view), typed(view)], ['', true, [NOW, NEXT, NEXT]])
     await release(answer)
     assert.deepEqual([view.status(), busy(view), typed(view), wrong(view)], [status, false, values, invalid])
     if (invalid[0]) assert.ok(document.activeElement === view.input('현재 비밀번호'), '바로 온 거절처럼 고칠 칸으로 옮긴다')

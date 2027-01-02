@@ -59,7 +59,7 @@ watch(() => session.userId, (id) => { if (id && id !== owner) forget() }, { flus
 // 직접 로그아웃했으면 지운다. 관리자 셸이 그려지지 않은 때(뒤로 가기로 로그인 화면에 있을 때)도 지우려고 여기서 본다. session.js가 로그인을 비운 뒤에 ended를 켜므로 sync로 하지 않는다
 watch(() => session.userId, (id) => { if (!id && !sessionNotice.ended) forget() })
 
-/** 새 인증 앱의 코드를 보낸다. 거절되면 refused(status, message)를 부른다. 바뀌었는지 모르면 pending을 켠 채 두고, 늦게 온 답도 반영한다. */
+/** 새 인증 앱의 코드를 보낸다. 거절되면 refused(status, message)를 부른다. 바뀌었는지 모르면 pending을 켠 채 둔다. */
 export async function changeApp(code, refused) {
   const mine = begin()
   myTwoFactor.pending = true
@@ -70,9 +70,7 @@ export async function changeApp(code, refused) {
     if (status === 428) adminVerify.open = true
     refused(status, message)
   }
-  const answer = await replaceTokens('/api/admin/2fa/confirm', { method: 'POST', body: JSON.stringify({ code }) }).catch((error) => error)
-  answer.late?.then(read, () => {})
-  read(answer)
+  read(await replaceTokens('/api/admin/2fa/confirm', { method: 'POST', body: JSON.stringify({ code }) }).catch((error) => error))
 }
 /** 복구 코드를 새로 받는다. 예전 코드는 모두 못 쓰게 된다. */
 export async function renewRecoveryCodes(password) {

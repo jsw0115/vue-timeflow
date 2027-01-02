@@ -224,29 +224,30 @@ test('the main window racing an app change stays signed in', async (t) => {
   assert.deepEqual([reading.value, alive(main), alive(admin)], [200, SIGNED_IN, SIGNED_IN])
 })
 
-test('a late app change signs out only the main window', async (t) => {
+test('a late app change keeps the main window signed in', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const [main, admin] = await pair(), gate = hold(CONFIRM), changing = changeApp(admin)
   await until(() => calls(CONFIRM).length); await flush()
   const reading = follow(read(main))
   await refreshSent(t)
-  t.mock.timers.tick(1000); await flush()
-  assert.deepEqual([reading.state, main.session.userId, main.sessionNotice.ended], ['done', undefined, true])
+  t.mock.timers.tick(59000); await flush()
+  // 다른 요청을 부른 쪽은 30초까지만 기다리지만 로그인은 끝나지 않는다
+  assert.deepEqual([reading.error?.status, main.session.userId], [504, 'admin1'])
   gate.release()
   assert.deepEqual((await changing).data, { recoveryCodes: CODES })
-  await flush()
-  assert.deepEqual([alive(admin), main.session.userId], [SIGNED_IN, undefined])
+  await until(() => main.session.refreshToken === admin.session.refreshToken)
+  assert.deepEqual([alive(admin), alive(main)], [SIGNED_IN, SIGNED_IN])
 })
 
-test('답을 기다리다 로그인이 끝났거나 답이 늦어도 토큰만 버리고 복구 코드는 준다', async (t) => {
+test('답을 기다리다 로그인이 끝나도 토큰만 버리고 복구 코드는 준다', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const [, admin] = await pair(), gate = hold(CONFIRM), changing = follow(changeApp(admin))
   await until(() => calls(CONFIRM).length); await flush()
-  t.mock.timers.tick(30000); await flush()
-  assert.equal(changing.value.status, 0)
+  t.mock.timers.tick(59000); await flush()
+  assert.equal(changing.state, 'pending')
   await admin.logout()
-  gate.release()
-  assert.deepEqual(await changing.value.late, { status: 200, data: { recoveryCodes: CODES } })
+  gate.release(); await flush()
+  assert.deepEqual(changing.value, { status: 200, data: { recoveryCodes: CODES } })
   assert.deepEqual({ ...admin.session }, {})
 })
 
@@ -958,14 +959,12 @@ describe('화면', () => {
     assert.deepEqual([pathOf(view), A.myTwoFactor.open, A.myTwoFactor.pending], ['/auth/login', false, false])
   })
 
-  for (const [name, back, shown] of [['다시 로그인하지 않았으면 보인다', null, true], ['다른 계정으로 로그인했으면 보이지 않는다', 'u9', false]]) test(`로그인이 끝난 뒤 늦게 온 복구 코드: ${name}`, async (t) => {
+  for (const [name, back, shown] of [['다시 로그인하지 않았으면 보인다', null, true], ['다른 계정으로 로그인했으면 보이지 않는다', 'u9', false]]) test(`로그인이 끝난 뒤 늦게 온 복구 코드: ${name}`, async () => {
     const view = await shell(), gate = hold(CONFIRM)
-    t.mock.timers.enable({ apis: ['setTimeout'] })
     await changing(view, gate)
-    // 답을 기다리는 30초 동안은 다른 요청의 갱신이 거절돼도 로그인을 끝내지 않는다. 그 뒤 다른 창에 묻는 1초가 지나면 끝난다
-    follow(A.adminRequest('/api/admin/stats')); await flush()
-    t.mock.timers.tick(30000); await flush(); t.mock.timers.tick(1000); await flush()
-    assert.deepEqual([S.session.userId, S.sessionNotice.ended, pathOf(view), view.text().includes(UNKNOWN)], [undefined, true, '/admin', true])
+    // 답을 기다리는 동안은 갱신이 거절돼도 로그인을 끝내지 않으므로, 끝난 상태를 바로 만든다
+    S.clearSession(); S.sessionNotice.ended = true; await flush()
+    assert.deepEqual([S.session.userId, S.sessionNotice.ended, pathOf(view), A.myTwoFactor.pending], [undefined, true, '/admin', true])
     if (back) { await S.login(back, PASSWORD); await flush() }
     gate.release(); await flush()
     assert.deepEqual([A.myTwoFactor.codes, view.text().includes(grouped(CODES[0])), S.session.userId], [shown ? CODES : [], shown, back ?? undefined])
