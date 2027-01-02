@@ -48,6 +48,7 @@ PURPOSES = {
     'support_screenshot': '오류 신고에 붙인 화면 사진',
     'login_session': '로그인 목록에 보일 로그인 하나의 정보',
     'mentor_rules_agreement': '선배 글쓰기 규칙 동의',
+    'community_sanction': '커뮤니티 이용 제재(경고·정지)와 해제',
     'support_screenshot': '버그 제보에 붙인 스크린샷',
     'chat_user': '통합 계정과 연결되는 채팅 사용자 표시 정보',
     'chat_room': 'DM·그룹 대화방과 방별 순번',

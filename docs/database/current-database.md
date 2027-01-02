@@ -1,10 +1,10 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2027-01-02. 상태는 빈 격리 DB에 V23까지 전체 마이그레이션을 적용한 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2027-01-02. 상태는 빈 격리 DB에 V25까지 전체 마이그레이션을 적용한 물리 스키마입니다.
 
-수정 이력: 2027-01-02(V22·V23을 합친 소스로 빈 격리 DB에서 다시 캡처). 이전: 2027-01-01(`support_screenshot`·`login_session` 추가, V22·V23. 일반 사용자도 쓰게 된 `admin_totp`·`admin_recovery_code`의 뜻과 `login_throttle`의 `CODE_CHECK` 반영. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
+수정 이력: 2027-01-02(`community_sanction` 추가, `mentor_post`·`mentor_reply`의 `hidden_at`과 `mentor_report`의 `reported_title`·`reported_body` 추가, V24·V25. `feature_record` 종류 `TICKET_TRIAGE` 설명. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2027-01-02(V22·V23을 합친 소스로 빈 격리 DB에서 다시 캡처). 이전: 2027-01-01(`support_screenshot`·`login_session` 추가, V22·V23. 일반 사용자도 쓰게 된 `admin_totp`·`admin_recovery_code`의 뜻과 `login_throttle`의 `CODE_CHECK` 반영. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
 
-MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 45개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 43개이며, 컬럼 346개와 물리 FK 15개를 확인했습니다. 원본은 2027-01-02에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V22·V23도 적용하지 않았습니다.
+MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 46개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 44개이며, 컬럼 360개와 물리 FK 15개를 확인했습니다. 원본은 2027-01-02에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V22~V25도 적용하지 않았습니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -67,6 +67,9 @@ erDiagram
     }
     chat_user {
         varchar user_id PK
+    }
+    community_sanction {
+        varchar id PK
     }
     events {
         bigint id PK
@@ -203,6 +206,8 @@ erDiagram
 - `kind`=`TEAM_RESULT_APPROVAL`은 팀 결과물의 공개 승인입니다. `owner_id`는 `__system__`, `record_id`는 팀 결과물 ID이고 `payload`는 `groupId`·`approvedBy`·`approvedAt`입니다. 행이 있으면 승인이며, 결과물이나 그룹을 지워도 남기고 승인 취소 때만 지웁니다. 공개 링크는 `teamResultId`가 있는 항목을 이 행이 있을 때만 보여 줍니다. 계정 삭제(상태 변경)와 수동 백업은 두 종류를 다루지 않습니다.
 - 업무일지 계열은 모두 소유자 본인의 행입니다(2026-12-23, 종류 추가에는 스키마 변경 없음). `WORK_LOG`는 하루 한 행이고 `record_id`가 날짜, `payload`는 작업·상태·프로젝트별 공수·기능별 공수·출퇴근 시각입니다. `WORK_LOG_HISTORY`는 덮어쓰기 전 내용으로 `record_id`가 `날짜@버전(10자리)`이며 날짜마다 최근 20개만 남기고, 업무일지를 지우면 함께 지웁니다. `WORK_WEEK`는 월요일 날짜가 `record_id`인 주 계획, `WORK_TEMPLATE`은 주간보고 양식, `WORK_RATE`는 프로젝트별 단가와 금액 표시 여부(기본 꺼짐), `WORK_CLASSIFY`는 실적 분류(`categories`)와 결함 유형(`defects`)입니다. `WORK_LABOR`(2026-12-29)는 달마다 한 행인 공수 계산표이고 `record_id`가 그 달 1일, `payload`는 항목(최대 100개)과 확정 시각(`confirmedAt`, 서버가 정함)입니다. 확정한 달은 서버가 항목 저장을 409로 거절합니다. `WORK_HANDOVER`(2026-12-29)는 인수인계 문서이고 계정마다 100건까지이며, 저장한 순간의 프로젝트별 MD와 작업 제목을 담아 나중에 업무일지를 고쳐도 바뀌지 않습니다. 이용자가 적은 인수자 이름과 다른 사람의 연락처가 들어갈 수 있습니다. `payload`는 1 MiB까지 받습니다(기본은 128 KiB). 비밀번호로 보이는 줄은 화면이 저장 전에 경고하지만 사용자가 그대로 저장할 수 있으므로 본문에 비밀번호가 있을 수 있습니다. 수동 백업에는 들어가지 않습니다.
 - `users.wd_req_utc`는 본인이 탈퇴를 신청한 UTC 시각입니다(V16). NULL이면 신청하지 않은 계정입니다. 신청 뒤 30일이 지나면 서버가 로그인과 토큰 갱신, 공개 링크를 막습니다. 그 뒤 날마다 도는 작업이 자료를 지우고 `purged_utc`를 남깁니다(V20). 이때 행은 두되 이메일·닉네임·비밀번호 값·동의 기록을 비웁니다. 관리자가 삭제한 계정도 30일 뒤 같은 방식으로 지웁니다.
+- `kind`=`TICKET_TRIAGE`는 운영자만 보는 문의의 심각도·묶기·처리 번호입니다(2027-01-02, DEC-281, 스키마 변경 없음). `owner_id`는 `__system__`, `record_id`는 문의 ID이고 `payload`는 `severity`·`duplicateOf`(대표 문의 ID)·`ref`입니다. 사용자의 문의 응답과 내 자료 내보내기에는 나가지 않고, 문의한 계정의 자료를 지울 때 함께 지웁니다. 문의의 단계(`stage`)와 답한 시각(`repliedAt`)은 `TICKET` 행에 있습니다.
+- `kind`=`MODERATION`의 글·댓글 신고에는 접수한 때의 `reportedTitle`·`reportedBody`와 글쓴이 번호 `reportedAuthorId`가 더 있습니다(2027-01-02, DEC-455). 처리를 마치거나 글쓴이의 계정 자료를 지울 때 비우고, 내 자료 내보내기에는 나가지 않습니다.
 
 ## 테이블 목록
 
@@ -221,6 +226,7 @@ erDiagram
 | [chat_search_gram](#chat-search-gram) | 부분 검색용 검색 조각 색인 |
 | [chat_tag](#chat-tag) | 채팅 해시태그 사전 |
 | [chat_user](#chat-user) | 통합 계정과 연결되는 채팅 사용자 표시 정보 |
+| [community_sanction](#community-sanction) | 커뮤니티 이용 제재(경고·정지)와 해제 |
 | [events](#events) | 구형 일정과 물리화한 반복 회차 |
 | [feature_block](#feature-block) | 사용자별 차단 관계 |
 | [feature_file](#feature-file) | 첨부 파일의 실제 바이트·소유권·보관 기한 |
@@ -535,6 +541,31 @@ DM·그룹 대화방과 방별 순번.
 인덱스와 제약은 다음과 같습니다.
 
 - `PRIMARY`. 고유 인덱스 `(user_id)`.
+
+<a id="community-sanction"></a>
+### `community_sanction`
+
+커뮤니티·선배·커뮤니티 채팅의 글쓰기 제재(V25, DEC-278). 계정 정지와 따로입니다. 시각은 UTC이고, 계정 자료를 지울 때 함께 지웁니다. 적용 중인 정지나 영구 정지는 계정마다 하나이며 서비스가 계정 행을 잠가 지킵니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(26) | NO | NULL | PRI | 제재 ID |
+| `user_id` | varchar(36) | NO | NULL | MUL | 제재받은 계정 ID(`users.id`, FK 없음) |
+| `kind` | varchar(10) | NO | NULL | 없음 | `WARN`(경고)·`SUSPEND`(1·7·30일)·`BAN`(영구) |
+| `reason` | varchar(200) | NO | NULL | 없음 | 본인에게 보이는 사유 |
+| `starts_at` | datetime(6) | NO | NULL | 없음 | 시작 시각 |
+| `ends_at` | datetime(6) | YES | NULL | 없음 | 기간 정지가 끝나는 시각. 경고와 영구 정지는 NULL |
+| `created_by` | varchar(36) | NO | NULL | 없음 | 제재한 관리자 ID |
+| `lifted_at` | datetime(6) | YES | NULL | 없음 | 해제한 시각 |
+| `lifted_by` | varchar(36) | YES | NULL | 없음 | 해제한 관리자 ID |
+| `lift_reason` | varchar(200) | YES | NULL | 없음 | 해제 사유. 본인의 내려받기에 나감 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `ix_community_sanction_user`. 일반 인덱스 `(user_id, lifted_at)`.
+- `PRIMARY`. 고유 인덱스 `(id)`.
 
 <a id="events"></a>
 ### `events`
@@ -877,6 +908,7 @@ Core·workspace 마이그레이션 이력.
 | `created_at` | datetime(6) | NO | NULL | 없음 | 작성 시각 |
 | `edited_at` | datetime(6) | YES | NULL | 없음 | 마지막으로 고친 시각 |
 | `version` | bigint | NO | 1 | 없음 | 낙관적 버전 |
+| `hidden_at` | datetime(6) | YES | NULL | 없음 | 30일 가리기를 한 UTC 시각. 30일이 지나면 다시 보임(V24, DEC-277) |
 
 인덱스와 제약은 다음과 같습니다.
 
@@ -928,6 +960,7 @@ Core·workspace 마이그레이션 이력.
 | `created_at` | datetime(6) | NO | NULL | 없음 | 작성 시각 |
 | `edited_at` | datetime(6) | YES | NULL | 없음 | 마지막으로 고친 시각 |
 | `version` | bigint | NO | 1 | 없음 | 낙관적 버전 |
+| `hidden_at` | datetime(6) | YES | NULL | 없음 | 30일 가리기를 한 UTC 시각. 30일이 지나면 다시 보임(V24, DEC-277) |
 
 인덱스와 제약은 다음과 같습니다.
 
@@ -956,6 +989,8 @@ Core·workspace 마이그레이션 이력.
 | `author_checked_at` | datetime(6) | YES | NULL | 없음 | 작성자를 확인한 시각 |
 | `created_at` | datetime(6) | NO | NULL | 없음 | 신고 시각 |
 | `handled_at` | datetime(6) | YES | NULL | 없음 | 처리 시각 |
+| `reported_title` | varchar(100) | YES | NULL | 없음 | 신고한 때의 글 제목. 답글·프로필은 NULL(V24) |
+| `reported_body` | varchar(5000) | YES | NULL | 없음 | 신고한 때의 본문. 처리를 마치거나 글쓴이의 계정 자료를 지울 때 비움(V24) |
 
 인덱스와 제약은 다음과 같습니다.
 
@@ -1341,6 +1376,8 @@ Core·workspace 마이그레이션 이력.
 | core | 21 | mentor content | 1 |
 | core | 22 | support screenshot | 1 |
 | core | 23 | login session | 1 |
+| core | 24 | mentor temp hide | 1 |
+| core | 25 | community sanction | 1 |
 | chat | 0 | << Flyway Baseline >> | 1 |
 | chat | 1 | chat schema | 1 |
 | chat | 2 | mentions and tags | 1 |
