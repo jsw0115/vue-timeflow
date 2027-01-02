@@ -400,7 +400,8 @@ test('창 안의 태그 추천: 추천만 닫히고, 다음에 창이 묻는다'
 test('떠 있는 메뉴와 옆 패널은 모두 뒤로 가기에 닫힌다', () => {
   for (const [file, call] of [
     ['shell/AppHeader.vue', 'useBackClose(menuOpen, () => closeMenu(true))'],
-    ['AdminApp.vue', 'useBackClose(mobileNav, () => { mobileNav.value = false })'],
+    // 포커스를 가두는 옆 패널은 겹침 목록에 올라 뒤로 가기에 닫힌다
+    ['AdminApp.vue', 'useOverlayFocus(mobileNav, sidebar, { onClose: () => { mobileNav.value = false }, returnTo: hamburger })'],
     ['components/TermHint.vue', 'useBackClose(open, close)'],
     ['components/TagMentionInput.vue', 'useBackClose(showSuggestions, () => { dismissed.value = true })'],
     ['features/chat/components/ChatComposer.vue', 'useBackClose(showMentions, closeMentions)'],

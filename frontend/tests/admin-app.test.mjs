@@ -147,3 +147,16 @@ test('관리자 개발 서버는 5174의 /api 프록시이고, 빌드는 dist-ad
   assert.deepEqual(pages.map((file) => file.fileName), ['index.html'])
   assert.match(pages[0].source, /<script type="module" crossorigin src="\/assets\//)
 })
+
+test('좁은 화면의 메뉴 서랍은 포커스를 안에 두고, 뒤로 가기는 한 번만 등록하며, 넓어지면 닫는다', () => {
+  const shell = readFileSync(new URL('../src/AdminApp.vue', import.meta.url), 'utf8')
+  assert.match(shell, /<aside ref="sidebar"/)
+  assert.match(shell, /<button ref="hamburger" class="hamburger"/)
+  assert.doesNotMatch(shell, /useBackClose/)
+  assert.match(shell, /matchMedia\?\.\('\(max-width: 760px\)'\)/)
+})
+
+test('코드 확인 창의 설명은 어느 작업에도 맞는 글이다', () => {
+  const shell = readFileSync(new URL('../src/AdminApp.vue', import.meta.url), 'utf8')
+  assert.match(shell, /tr\('이 작업을 하려면 10분 안에 확인한 코드가 필요해요\.'\)/)
+})

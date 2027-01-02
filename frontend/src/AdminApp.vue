@@ -1,16 +1,16 @@
 <script setup>
-import { computed, nextTick, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { adminGroups } from './admin/menu.js'
 import AppIcon from './components/icons/AppIcon.vue'
 import BrandMark from './components/brand/BrandMark.vue'
 import { NAV_ICONS } from './components/icons/iconPaths.mjs'
 import { logout, renewTokens, session } from './features/auth/session.js'
-import { adminAccess, adminVerify, leaveWithSession, loadTwoFactor, myTwoFactor, refreshAdminAccess, twoFactorStatus } from './features/admin/admin.js'
+import { adminAccess, adminVerify, leaveWithSession, loadTwoFactor, loginRoute, myTwoFactor, refreshAdminAccess, twoFactorStatus } from './features/admin/admin.js'
 import { ADMIN_ACCESS_TEXT, canUse, roleLabel } from './features/admin/adminClient.mjs'
 import { localeState, setBodyLocale, tr } from './store/locale'
 import { documentLang } from './features/i18n/translatedRoutes.mjs'
-import { useBackClose } from './shell/backButton.js'
+import { useOverlayFocus } from './composables/useOverlayFocus.js'
 import MyTwoFactor from './features/admin/MyTwoFactor.vue'
 import TwoFactorCode from './features/auth/TwoFactorCode.vue'
 import { LOW_RECOVERY, twoFactorErrorText } from './features/auth/twoFactor.mjs'
@@ -25,7 +25,15 @@ import TbModal from './design-system/components/TbModal.vue'
 const route = useRoute()
 const router = useRouter()
 const mobileNav = ref(false)
-useBackClose(mobileNav, () => { mobileNav.value = false })
+const sidebar = ref(null)
+const hamburger = ref(null)
+// 좁은 화면의 메뉴 서랍. 겹침 목록에 올라 Android 뒤로 가기에도 닫힌다
+useOverlayFocus(mobileNav, sidebar, { onClose: () => { mobileNav.value = false }, returnTo: hamburger })
+// 화면이 넓어지면 서랍이 아니라 늘 보이는 메뉴라 닫는다(styles.css의 760px)
+const narrow = globalThis.window?.matchMedia?.('(max-width: 760px)')
+const closeWhenWide = (event) => { if (!event.matches) mobileNav.value = false }
+narrow?.addEventListener?.('change', closeWhenWide)
+onScopeDispose(() => narrow?.removeEventListener?.('change', closeWhenWide))
 
 // 관리자 앱은 사용자 셸(App.vue)을 거치지 않아, 표시 언어에 맞춘 본문 언어와 <html lang>을 여기서도 정한다(PR-32 14단계)
 watch(() => [localeState.locale, route.path], () => {
@@ -44,7 +52,7 @@ function toggleGroup(label) {
 // 권한은 서버가 정한다. 관리자 지표 API가 403이면 화면과 메뉴를 보이지 않고 안내만 둔다(PR-10 5단계, UF-117·UT-199)
 watch(() => session.userId, (id) => refreshAdminAccess(Boolean(id)), { immediate: true })
 // 로그아웃했거나 세션이 끝나면 로그인 화면으로 간다. 아직 적지 못한 복구 코드가 있으면 미룬다
-const goLogin = () => router.replace('/auth/login')
+const goLogin = () => router.replace(loginRoute(route.fullPath))
 watch(() => session.userId, (id, previous) => leaveWithSession(id, previous, goLogin))
 const allowed = computed(() => adminAccess.state === 'allowed')
 
@@ -101,7 +109,7 @@ const accountName = computed(() => session.nickname || session.email || tr('관�
   <div class="app admin-shell">
     <!-- 본문 바로가기(BUG-013) -->
     <a class="skip-link" href="#main-content" @click.prevent="skipToMain">{{ tr('본문 바로가기') }}</a>
-    <aside class="sidebar" :class="{ open: mobileNav }">
+    <aside ref="sidebar" class="sidebar" :class="{ open: mobileNav }">
       <div class="brand"><BrandMark class="brand-mark" label="" /><span class="brand-name">Timebar Diary</span><small class="admin-chip">{{ tr('관리자') }}</small></div>
       <button type="button" class="workspace" @click="logout()">
         <span><b>{{ tr('로그아웃') }}</b></span>
@@ -128,7 +136,7 @@ const accountName = computed(() => session.nickname || session.email || tr('관�
 
     <main id="main-content" tabindex="-1">
       <header>
-        <button class="hamburger" :aria-label="tr('메뉴 열기')" @click="mobileNav = true"><AppIcon name="menu" /></button>
+        <button ref="hamburger" class="hamburger" :aria-label="tr('메뉴 열기')" @click="mobileNav = true"><AppIcon name="menu" /></button>
         <div><p class="eyebrow">{{ tr('관리자 콘솔') }}</p><h1>{{ allowed ? pageTitle : tr('관리자 화면') }}</h1></div>
         <div v-if="allowed && canSeeAudit" class="actions">
           <button class="review" style="margin: 0" @click="router.push('/admin/audit')">{{ tr('감사 로그') }}</button>
@@ -151,7 +159,7 @@ const accountName = computed(() => session.nickname || session.email || tr('관�
       <section v-else-if="adminAccess.state === 'code'" class="card admin-code"><TwoFactorCode :busy="checking" :error="codeError" @submit="checkCode" /></section>
       <section v-else class="card">
         <div class="empty-state" role="alert"><p>{{ tr(ADMIN_ACCESS_TEXT[adminAccess.state] ?? ADMIN_ACCESS_TEXT.error) }}</p>
-          <button v-if="adminAccess.state === 'signedOut'" type="button" class="button-secondary" @click="router.push('/auth/login')">{{ tr('로그인하기') }}</button>
+          <button v-if="adminAccess.state === 'signedOut'" type="button" class="button-secondary" @click="router.push(loginRoute(route.fullPath))">{{ tr('로그인하기') }}</button>
           <button v-else-if="adminAccess.state === 'error'" type="button" class="button-secondary" @click="refreshAdminAccess(Boolean(session.userId))">{{ tr('다시 시도') }}</button>
           <button v-else type="button" class="button-secondary" @click="logout()">{{ tr('로그아웃') }}</button>
         </div>
@@ -167,7 +175,7 @@ const accountName = computed(() => session.nickname || session.email || tr('관�
           <TbButton variant="primary" data-initial-focus aria-describedby="admin-verify-done" @click="closeVerify">{{ tr('닫기') }}</TbButton>
         </template>
         <template v-else>
-          <p>{{ tr('계정과 역할을 바꾸려면 10분 안에 확인한 코드가 필요해요.') }}</p>
+          <p>{{ tr('이 작업을 하려면 10분 안에 확인한 코드가 필요해요.') }}</p>
           <TwoFactorCode :busy="checking" :error="codeError" @submit="checkCode" />
         </template>
       </div>

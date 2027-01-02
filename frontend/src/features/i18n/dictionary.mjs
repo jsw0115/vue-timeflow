@@ -2941,7 +2941,6 @@ export const EN = {
   "관리자 확인 상태를 불러오는 중이에요": "Loading your admin verification status",
   "관리자 확인 상태를 불러오지 못했어요": "Couldn't load your admin verification status",
   "코드를 한 번 더 확인해 주세요": "Confirm your code once more",
-  "계정과 역할을 바꾸려면 10분 안에 확인한 코드가 필요해요.": "To change accounts and roles, you need a code confirmed within the last 10 minutes.",
   "확인했어요. 하던 일을 다시 눌러 주세요.": "Confirmed. Select what you were doing again.",
   "인증 앱 바꾸기": "Change authenticator app",
   "새 인증 앱을 등록해 주세요": "Set up your new authenticator app",
