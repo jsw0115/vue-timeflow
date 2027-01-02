@@ -538,6 +538,7 @@ const operationNotes = {
   'POST /api/communities/{id}/join': '커뮤니티 이용이 제한된 동안에는 승인 없이 바로 들어가는 가입과 초대 수락만, 메시지 없이 된다. 아니면 403이다.',
   'PUT /api/communities/{id}/join-requests/{userId}': '커뮤니티 이용이 제한된 방장의 처리에는 reason을 저장하지 않는다.',
   'PUT /api/communities/{id}/challenges/{challengeId}/checkins/{date}': '커뮤니티 이용이 제한된 동안에는 기록 공개 챌린지(openRecords)만 403이다.',
+  'GET /api/chat/rooms/{id}/messages': '커뮤니티 채팅방에서는 어느 쪽이든 차단한 사이의 메시지를 서로에게 주지 않는다. 방의 마지막 메시지와 읽지 않음 수, 검색, 나를 부른 메시지, 태그도 같다. 구성원 목록은 그대로이고 sequence는 건너뛸 수 있다.',
   'POST /api/chat/rooms/{id}/messages': '커뮤니티 이용이 제한된 동안에는 커뮤니티 채팅방만 403이다. 같은 clientMessageId의 재전송은 처음 결과를 준다.',
   'DELETE /api/support/tickets/{id}/screenshots': '내 문의에 붙인 스크린샷을 모두 지운다. 문의는 남는다. 이미 지웠어도 204이고, 없거나 다른 계정의 문의는 404다. 지운 그림도 24시간 10장 한도에 센다.',
   'GET /api/admin/tickets/screenshots/{fileId}': '제보에 붙은 스크린샷 파일(운영 관리자). 열 때마다 감사 로그에 TICKET_SCREENSHOT_VIEW를 남긴다. 첨부 파일로 내려주고 저장하지 않게 한다(no-store). 없거나 지웠거나 만료된 그림은 404다.',

@@ -206,7 +206,7 @@ public class SocialService {
     private List<Map<String,Object>> visible(String user, String id, FeatureType type) {
         require(user, FeatureType.COMMUNITY, id, false);
         // 차단은 한 번에 읽는다. 글마다 물으면 글과 댓글 수만큼 DB를 부른다(IMP-108)
-        var reported = new HashSet<>(store.ids(user, FeatureType.MODERATION)); var blocked = new HashSet<>(jdbc.queryForList("SELECT target_id FROM feature_block WHERE user_id=? UNION SELECT user_id FROM feature_block WHERE target_id=?", String.class, user, user));
+        var reported = new HashSet<>(store.ids(user, FeatureType.MODERATION)); var blocked = new HashSet<>(blockedWith(user));
         return store.all(id, type).stream().filter(row -> !reported.contains(row.get("id").toString()) && (!hidden(row) || user.equals(row.get("authorId"))) && !blocked.contains(Objects.toString(row.get("authorId"), ""))).toList();
     }
     private List<Map<String,Object>> counted(String user, String id, List<Map<String,Object>> posts) {
@@ -321,6 +321,8 @@ public class SocialService {
         var member = member(type, id, user).orElseThrow(() -> new ApiException(ErrorCode.FORBIDDEN));
         if (!"ACTIVE".equals(member.get("status")) || owner && !"owner".equals(member.get("role"))) throw new ApiException(ErrorCode.FORBIDDEN);
     }
+    /** 어느 쪽이든 차단한 사이의 계정 ID. */
+    public List<String> blockedWith(String user) { return jdbc.queryForList("SELECT target_id FROM feature_block WHERE user_id=? UNION SELECT user_id FROM feature_block WHERE target_id=?", String.class, user, user); }
     public boolean blocked(String user, String target) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*)>0 FROM feature_block WHERE (user_id=? AND target_id=?) OR (user_id=? AND target_id=?)", Boolean.class, user, target, target, user));
     }

@@ -117,7 +117,8 @@ public class ChatEventHub implements MessageListener {
                     if(!members.computeIfAbsent(connection.userId,id->{
                         if(!repo.isMember(signal.roomId(),id)) return false;
                         identity.requireActive(id);
-                        return true;
+                        // 입력 중 표시는 누구인지 드러나므로 커뮤니티 채팅방에서는 메시지와 같은 규칙을 따른다
+                        return !"TYPING".equals(signal.type())||!identity.blocked(id,signal.userId())||!repo.isCommunityRoom(signal.roomId());
                     })) continue;
                     enqueue(connection,"changed",signal);
                 } catch(RuntimeException error) { closeLater(connection); }

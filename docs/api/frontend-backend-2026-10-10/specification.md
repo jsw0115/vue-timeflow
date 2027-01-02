@@ -1230,6 +1230,8 @@ language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문
 | query | tag | String | 아니오 | 없음 |
 | query | limit | int | 아니오 | 50 |
 
+커뮤니티 채팅방에서는 어느 쪽이든 차단한 사이의 메시지를 서로에게 주지 않는다. 방의 마지막 메시지와 읽지 않음 수, 검색, 나를 부른 메시지, 태그도 같다. 구성원 목록은 그대로이고 sequence는 건너뛸 수 있다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## POST /api/chat/rooms/{id}/messages

@@ -12803,6 +12803,7 @@
           "ChatController"
         ],
         "summary": "GET /api/chat/rooms/{id}/messages",
+        "description": "커뮤니티 채팅방에서는 어느 쪽이든 차단한 사이의 메시지를 서로에게 주지 않는다. 방의 마지막 메시지와 읽지 않음 수, 검색, 나를 부른 메시지, 태그도 같다. 구성원 목록은 그대로이고 sequence는 건너뛸 수 있다.",
         "security": [
           {
             "bearerAuth": []

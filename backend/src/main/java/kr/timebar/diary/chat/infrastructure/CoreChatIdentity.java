@@ -10,6 +10,7 @@ import kr.timebar.diary.operations.SanctionGate;
 import kr.timebar.diary.social.SocialService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -31,5 +32,6 @@ public class CoreChatIdentity implements ChatIdentity {
     }
     /** 차단 목록(feature_block)은 소셜 도메인이 가진다. 채팅 SQL은 이 표를 직접 읽지 않는다. */
     @Override public boolean blocked(String userId, String otherId) { return social.blocked(userId, otherId); }
+    @Override public List<String> blockedWith(String userId) { return social.blockedWith(userId); }
     @Override public void requireCommunityWritable(String userId) { gate.requireWritable(userId); }
 }

@@ -65,7 +65,7 @@ class ChatCommunityRoomTest {
         when(repo.createCommunityRoom(anyString(), anyString(), anyString(), anyString())).thenReturn(false);
         service.communityRoom("a", "c1");
         verify(repo).syncCommunityMembers(eq("first"), eq("러닝"), any());
-        verify(repo).room("first", "a");
+        verify(repo).room("first", "a", List.of());
     }
 
     /** 회원 변경 이벤트는 이미 있는 채팅방만 맞춘다. 커뮤니티가 지워졌으면 모두 내보낸다. */
