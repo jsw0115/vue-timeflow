@@ -21,7 +21,8 @@ import StorageNote from './StorageNote.vue'
 import ConflictCompare from './ConflictCompare.vue'
 import SaveStatus from './SaveStatus.vue'
 import { openPostComposer } from '../store/appState'
-import { localDate, workRecordError } from '../utils/postValidation.mjs'
+import { workRecordError } from '../utils/postValidation.mjs'
+import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { tbConfirm } from '../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../features/records/deleteNotice.mjs'
 const props = defineProps({ projects: { type: Array, default: () => [] } })
@@ -36,7 +37,7 @@ const visible = computed(() => records.value.filter(r => (filter.value === '전�
 const tripText = (record) => TRIP_STATES.filter(([key]) => record[key]).map(([key, label]) => tr(label) + ': ' + tr(TRIP_STATE_TEXT[record[key]])).join(' · ')
 const show = ref(false)
 const editing = ref(null)
-const fresh = () => ({ type: '연차', title: '', owner: '나', projectId: '', startDate: localDate(), endDate: localDate(), startTime: '09:00', endTime: '18:00', half: '오전', leaveDays: 1, status: '예정', location: '', partner: '', transport: '', expense: 0, booking: '', approval: '', claim: '', fromCompany: '', toCompany: '', role: '', handover: '', body: '' })
+const fresh = () => ({ type: '연차', title: '', owner: '나', projectId: '', startDate: dayBoundary.today(), endDate: dayBoundary.today(), startTime: '09:00', endTime: '18:00', half: '오전', leaveDays: 1, status: '예정', location: '', partner: '', transport: '', expense: 0, booking: '', approval: '', claim: '', fromCompany: '', toCompany: '', role: '', handover: '', body: '' })
 const draft = ref(fresh())
 const error = computed(() => workRecordError(draft.value))
 const saving = createSaveState({ fields: { title: ['title', '제목'], owner: ['owner', '담당'], dates: ['종료', '날짜'] } })

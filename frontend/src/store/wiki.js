@@ -4,6 +4,7 @@ import { parseTags } from './tagging'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { createFeatureStore } from '../features/records/featureStore.mjs'
 import { wikiKind } from '../features/records/featureKinds.mjs'
+import { dayBoundary } from '../features/records/dayBoundary.mjs'
 /**
  * 업무 위키 — 팀에서 반복해서 찾는 지식을 문서로 쌓는다.
  * 업무 데이터이므로 workPrivacy 정책에 따라 다른 사용자에게 공개되지 않는다.
@@ -81,7 +82,7 @@ export const wiki = {
   get docs() { return wikiStore.list.value },
   set docs(value) { localDocs.value = value },
 }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => dayBoundary.today()
 const same = (a, b) => a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b)
 
 export function findDoc(id) {

@@ -10,7 +10,7 @@ import { saveFailureMessage } from '../../features/records/saveState.mjs'
 import StorageNote from '../../components/StorageNote.vue'
 const moneyMode = moneyStore.mode
 const moneyMessage = ref('')
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { openPostComposer } from '../../store/appState'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
@@ -27,7 +27,9 @@ import PageActions from '../../components/PageActions.vue'
 const CATEGORIES = ['식비', '여가', '건강', '교통', '주거', '수입', '기타']
 const currency = ref('KRW')
 const route = useRoute()
-const month = ref(localDate().slice(0, 7))
+const month = ref(dayBoundary.today().slice(0, 7))
+// 계정 정보가 늦게 와 이번 달이 바뀌면, 달을 옮기지 않은 동안만 따라간다
+watch(() => dayBoundary.today().slice(0, 7), (next, before) => { if (month.value === before) month.value = next })
 watch(() => route.query.month, value => { if (typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) month.value = value }, { immediate: true })
 
 const query = ref('')

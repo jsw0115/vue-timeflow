@@ -10,7 +10,8 @@ import TbButton from '../design-system/components/TbButton.vue'
 import TbModal from '../design-system/components/TbModal.vue'
 import TagMentionInput from './TagMentionInput.vue'
 import KeptNotice from './KeptNotice.vue'
-import { integerBetween, localDate } from '../utils/postValidation.mjs'
+import { integerBetween } from '../utils/postValidation.mjs'
+import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { radioKeys } from '../utils/radioKeys.mjs'
 import { session } from '../features/auth/session.js'
 import { restriction, restrictionText, useRestriction } from '../features/community/restriction.mjs'
@@ -52,7 +53,7 @@ const error = computed(() => {
   if (!draft.value.title.trim()) return tr('커뮤니티 이름을 입력해주세요.')
   if (draft.value.title.trim().length < 2) return tr('이름은 2자 이상이어야 해요.')
   if (!integerBetween(draft.value.capacity, 2, 500)) return tr('정원은 2~500명 사이의 정수로 입력해주세요.')
-  if (draft.value.deadline && draft.value.deadline < localDate()) return tr('모집 마감은 오늘 이후로 선택해주세요.')
+  if (draft.value.deadline && draft.value.deadline < dayBoundary.today()) return tr('모집 마감은 오늘 이후로 선택해주세요.')
   return ''
 })
 // 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343). 창은 앱 셸(App.vue)이 연다
